@@ -37,6 +37,7 @@ Con el sistema levantado:
 docker compose exec donantes pytest -v
 docker compose exec inventario pytest -v
 docker compose exec alertas pytest -v
+docker compose exec solicitudes pytest -v
 ```
 
 Las pruebas no dejan datos en la base: todo se deshace (ROLLBACK) al terminar.

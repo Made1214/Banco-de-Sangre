@@ -67,6 +67,7 @@ services:
       DATABASE_NAME: solicitudes_db
       DATABASE_USER: solicitudes_user
       DATABASE_PASSWORD: ${SOLICITUDES_DB_PASSWORD}
+      INVENTARIO_URL: http://inventario:8002   # consulta existencias y registra salidas
     depends_on:
       postgres:
         condition: service_healthy

@@ -15,6 +15,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Luego se copia el código de la aplicación
 COPY app ./app
+COPY tests ./tests
+COPY pytest.ini .
 
 # Puerto interno en el que escucha el servicio
 EXPOSE 8001

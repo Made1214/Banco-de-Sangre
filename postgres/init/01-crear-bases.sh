@@ -23,6 +23,14 @@ crear_base() {
         -- Quitamos el permiso de conexión que PostgreSQL da a todos por defecto
         REVOKE ALL ON DATABASE $base FROM PUBLIC;
 EOSQL
+
+    # Si existe el archivo con las tablas del servicio (sql/<base>.sql),
+    # se ejecuta con el usuario del servicio para que él sea el dueño.
+    local archivo="/docker-entrypoint-initdb.d/sql/$base.sql"
+    if [ -f "$archivo" ]; then
+        echo ">> Creando tablas de '$base'"
+        psql -v ON_ERROR_STOP=1 --username "$usuario" --dbname "$base" -f "$archivo"
+    fi
 }
 
 crear_base donantes_db    donantes_user    "$DONANTES_DB_PASSWORD"

@@ -28,3 +28,23 @@ docker compose down                     # detener (los datos se conservan)
 docker compose down -v                  # detener y BORRAR la base de datos
 docker compose exec postgres psql -U postgres          # entrar a PostgreSQL
 ```
+
+## Pruebas automáticas (pytest)
+
+Con el sistema levantado:
+
+```bash
+docker compose exec donantes pytest -v
+```
+
+Las pruebas no dejan datos en la base: todo se deshace (ROLLBACK) al terminar.
+
+## Importante: cambios en las tablas
+
+Los scripts de `postgres/init/` solo se ejecutan cuando el volumen de la base está vacío.
+Si se agregan o cambian tablas, hay que recrear la base (se pierden los datos):
+
+```bash
+docker compose down -v
+docker compose up --build
+```

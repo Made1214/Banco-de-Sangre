@@ -38,6 +38,7 @@ services:
       DATABASE_NAME: donantes_db
       DATABASE_USER: donantes_user
       DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD}
+      INVENTARIO_URL: http://inventario:8002   # comunicación interna entre servicios
     depends_on:
       postgres:
         condition: service_healthy     # espera a que la BD esté lista

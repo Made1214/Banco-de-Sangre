@@ -15,8 +15,13 @@ DATABASE_URL = URL.create(
     database=config("DATABASE_NAME"),
 )
 
-# Objeto que usan los routers para ejecutar consultas
-database = Database(DATABASE_URL.render_as_string(hide_password=False))
+# Objeto que usan los routers para ejecutar consultas.
+# En las pruebas (PRUEBAS=1) todo lo que se escribe se deshace al final,
+# así las pruebas no dejan datos basura en la base.
+database = Database(
+    DATABASE_URL.render_as_string(hide_password=False),
+    force_rollback=config("PRUEBAS", default=False, cast=bool),
+)
 
 # Aquí se registran las tablas definidas en app/models
 metadata = MetaData()

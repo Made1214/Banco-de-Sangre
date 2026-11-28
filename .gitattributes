@@ -1,0 +1,3 @@
+# Los scripts .sh se ejecutan dentro de Linux (contenedor de PostgreSQL).
+# Forzamos saltos de línea LF para que no fallen si se clona en Windows.
+*.sh text eol=lf

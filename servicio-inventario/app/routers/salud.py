@@ -1,0 +1,14 @@
+"""Ruta de verificación: confirma que el servicio está vivo y conectado a su BD."""
+
+from fastapi import APIRouter
+
+from app.database import database
+
+router = APIRouter(prefix="/inventario", tags=["salud"])
+
+
+@router.get("/salud")
+async def verificar_salud():
+    # Le preguntamos a PostgreSQL a qué base estamos conectados
+    base_actual = await database.fetch_val("SELECT current_database()")
+    return {"servicio": "inventario", "estado": "activo", "base_datos": base_actual}

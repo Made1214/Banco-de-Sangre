@@ -1,0 +1,30 @@
+# Sistema de gestión de un banco de sangre (microservicios)
+
+Proyecto semestral – Lenguajes de Programación – UTP.
+Integrantes: Fernando Barrios, Madelaine Arosemena.
+
+## Levantar el sistema
+
+```bash
+cp .env.example .env      # y cambiar las contraseñas
+docker compose up --build
+```
+
+| Ruta en el gateway        | Servicio      | Puerto interno |
+|---------------------------|---------------|----------------|
+| http://localhost/donantes/docs    | donantes    | 8001 |
+| http://localhost/inventario/docs  | inventario  | 8002 |
+| http://localhost/solicitudes/docs | solicitudes | 8003 |
+| http://localhost/alertas/docs     | alertas     | 8004 |
+
+Verificación rápida: `http://localhost/donantes/salud` (igual para los demás servicios).
+
+## Comandos útiles
+
+```bash
+docker compose ps                       # estado de los contenedores
+docker compose logs -f donantes         # ver logs de un servicio
+docker compose down                     # detener (los datos se conservan)
+docker compose down -v                  # detener y BORRAR la base de datos
+docker compose exec postgres psql -U postgres          # entrar a PostgreSQL
+```

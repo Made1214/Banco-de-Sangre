@@ -1,0 +1,101 @@
+# ============================================================
+# Sistema de gestión de un banco de sangre - Docker Compose
+# Levanta todo con:   docker compose up --build
+# ============================================================
+
+services:
+
+  # ---------------- Base de datos ----------------
+  # Un solo contenedor de PostgreSQL con 4 bases (una por servicio).
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Contraseñas que usa el script de init para crear cada usuario
+      DONANTES_DB_PASSWORD: ${DONANTES_DB_PASSWORD}
+      INVENTARIO_DB_PASSWORD: ${INVENTARIO_DB_PASSWORD}
+      SOLICITUDES_DB_PASSWORD: ${SOLICITUDES_DB_PASSWORD}
+      ALERTAS_DB_PASSWORD: ${ALERTAS_DB_PASSWORD}
+    volumes:
+      - datos_postgres:/var/lib/postgresql/data           # los datos no se pierden
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro    # scripts de creación
+    healthcheck:
+      # La BD está "sana" cuando ya acepta conexiones por red
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------------- Microservicios ----------------
+  donantes:
+    build: ./servicio-donantes
+    restart: unless-stopped
+    environment:
+      DATABASE_HOST: postgres          # nombre del servicio = nombre de host
+      DATABASE_PORT: 5432
+      DATABASE_NAME: donantes_db
+      DATABASE_USER: donantes_user
+      DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy     # espera a que la BD esté lista
+
+  inventario:
+    build: ./servicio-inventario
+    restart: unless-stopped
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: inventario_db
+      DATABASE_USER: inventario_user
+      DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  solicitudes:
+    build: ./servicio-solicitudes
+    restart: unless-stopped
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: solicitudes_db
+      DATABASE_USER: solicitudes_user
+      DATABASE_PASSWORD: ${SOLICITUDES_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  alertas:
+    build: ./servicio-alertas
+    restart: unless-stopped
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: alertas_db
+      DATABASE_USER: alertas_user
+      DATABASE_PASSWORD: ${ALERTAS_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ---------------- API Gateway ----------------
+  # Es el ÚNICO servicio con un puerto publicado hacia afuera (RNF-08).
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-80}:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - donantes
+      - inventario
+      - solicitudes
+      - alertas
+
+# Volumen con nombre: guarda los datos de PostgreSQL fuera del contenedor
+volumes:
+  datos_postgres:

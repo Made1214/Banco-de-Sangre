@@ -52,6 +52,8 @@ services:
       DATABASE_NAME: inventario_db
       DATABASE_USER: inventario_user
       DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD}
+      ALERTAS_URL: http://alertas:8004         # a quién avisar cuando cambian existencias
+      SEGUNDOS_ENTRE_REINTENTOS: 30            # reenvío de avisos pendientes
     depends_on:
       postgres:
         condition: service_healthy

@@ -55,6 +55,17 @@ async def database_error_handler(request: Request, exc: PostgresError):
     )
 
 
+# ---------- La base de datos no responde (apagada o reiniciándose) ----------
+# Si no se puede abrir la conexión, Python lanza un OSError (error de red).
+@app.exception_handler(OSError)
+async def database_unavailable_handler(request: Request, exc: OSError):
+    logger.error("No se pudo conectar a la base de datos: %s", exc)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "La base de datos no está disponible en este momento. Intente más tarde."},
+    )
+
+
 # ---------- Errores de validación en español (RNF-10) ----------
 # Pydantic genera los mensajes en inglés; aquí se traducen y se indica el campo con error.
 EJEMPLOS = {"cedula": "8-1004-668", "telefono": "6123-4567", "correo": "nombre@correo.com"}

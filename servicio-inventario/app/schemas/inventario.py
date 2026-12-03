@@ -1,12 +1,17 @@
 """Esquemas Pydantic del servicio de inventario."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 # RN-01: solo los 8 tipos sanguíneos
 TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+
+# Fecha y hora en la zona horaria del contenedor (TZ=America/Panama en docker-compose.yml).
+# PostgreSQL la guarda con zona horaria (TIMESTAMPTZ) y asyncpg la entrega en UTC;
+# aquí se convierte para que la respuesta muestre la hora de Panamá (-05:00).
+FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
 
 
 # ---------- Existencias ----------
@@ -17,7 +22,7 @@ class Existencia(BaseModel):
     tipo_sanguineo: str
     cantidad_disponible: int
     nivel_minimo: int
-    fecha_actualizacion: datetime
+    fecha_actualizacion: FechaHora
 
 
 class NivelMinimoUpdate(BaseModel):
@@ -66,4 +71,4 @@ class Movimiento(BaseModel):
     cantidad: int
     cantidad_resultante: int
     referencia_origen: int | None
-    fecha_movimiento: datetime
+    fecha_movimiento: FechaHora

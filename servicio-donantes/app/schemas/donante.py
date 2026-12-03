@@ -3,12 +3,18 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 # ---------- Tipos reutilizables ----------
 
 # RN-01: solo los 8 tipos sanguíneos
 TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+
+# Fecha y hora en la zona horaria del contenedor (TZ=America/Panama en docker-compose.yml).
+# PostgreSQL la guarda con zona horaria (TIMESTAMPTZ) y asyncpg la entrega en UTC;
+# aquí se convierte para que la respuesta muestre la hora de Panamá (-05:00).
+FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
+
 Sexo = Literal["M", "F"]
 EstadoDonante = Literal["Activo", "Inactivo"]
 
@@ -71,8 +77,8 @@ class Donante(BaseModel):
     correo: str
     direccion: str
     estado: str
-    fecha_registro: datetime
-    fecha_actualizacion: datetime
+    fecha_registro: FechaHora
+    fecha_actualizacion: FechaHora
 
 
 # ---------- Donación ----------

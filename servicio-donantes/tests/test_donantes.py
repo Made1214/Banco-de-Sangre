@@ -38,6 +38,11 @@ def test_registrar_donante(donante):
     assert donante["cedula"] == "8-1004-668"
 
 
+def test_fechas_en_hora_de_panama(donante):
+    # TZ=America/Panama: las fechas y horas se devuelven con el desfase de Panamá (UTC-5)
+    assert donante["fecha_registro"].endswith("-05:00")
+
+
 def test_cedula_duplicada(cliente, donante):
     respuesta = cliente.post("/donantes", json=nuevo_donante(cedula="8-1004-668"))
     assert respuesta.status_code == 409

@@ -16,7 +16,12 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    # Zona horaria de Panamá para el servidor: CURRENT_DATE, now() y las
+    # comparaciones de fechas usan la hora local, no UTC. Con "-c" se aplica
+    # en cada arranque, aunque la base ya exista.
+    command: ["postgres", "-c", "timezone=America/Panama", "-c", "log_timezone=America/Panama"]
     environment:
+      TZ: America/Panama
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambiar_clave_admin}
       # Contraseñas que usa el script de init para crear cada usuario
@@ -39,6 +44,7 @@ services:
     build: ./servicio-donantes
     restart: unless-stopped
     environment:
+      TZ: America/Panama              # zona horaria: date.today() y logs en hora de Panamá
       DATABASE_HOST: postgres          # nombre del servicio = nombre de host
       DATABASE_PORT: 5432
       DATABASE_NAME: donantes_db
@@ -53,6 +59,7 @@ services:
     build: ./servicio-inventario
     restart: unless-stopped
     environment:
+      TZ: America/Panama
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
       DATABASE_NAME: inventario_db
@@ -68,6 +75,7 @@ services:
     build: ./servicio-solicitudes
     restart: unless-stopped
     environment:
+      TZ: America/Panama
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
       DATABASE_NAME: solicitudes_db
@@ -82,6 +90,7 @@ services:
     build: ./servicio-alertas
     restart: unless-stopped
     environment:
+      TZ: America/Panama
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
       DATABASE_NAME: alertas_db

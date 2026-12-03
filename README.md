@@ -6,12 +6,13 @@ Integrantes: Fernando Barrios, Madelaine Arosemena.
 ## Levantar el sistema
 
 ```bash
+cp .env.example .env      # la primera vez; luego cambiar las contraseñas
 docker compose up --build
 ```
 
-No hace falta ningún paso previo (RNF-03): si no existe el archivo `.env`, se usan las
-contraseñas por defecto de `docker-compose.yml`. Para usar contraseñas propias:
-`cp .env.example .env`, editarlo y levantar de nuevo (si la base ya existía, con `docker compose down -v` antes).
+El archivo `.env` es obligatorio y no se sube a Git. Si falta, Compose se detiene con el
+mensaje "falta en el archivo .env". Si se cambian las contraseñas cuando la base ya existe,
+hay que recrearla con `docker compose down -v` (se borran los datos).
 
 | Ruta en el gateway        | Servicio      | Puerto interno |
 |---------------------------|---------------|----------------|

@@ -1,12 +1,11 @@
 # ============================================================
 # Sistema de gestión de un banco de sangre - Docker Compose
-# Levanta todo con:   docker compose up --build   (RNF-03)
+# Antes de la primera vez:   cp .env.example .env   (y cambiar las contraseñas)
+# Levanta todo con:          docker compose up --build
 #
-# Variables ${NOMBRE:-valor}: se toma NOMBRE del archivo .env y, si no
-# existe, se usa "valor". Así el sistema arranca aunque no haya .env.
-# Para cambiar las contraseñas: cp .env.example .env y editarlo.
-# PostgreSQL no publica ningún puerto, así que estas claves solo sirven
-# dentro de la red interna de Docker (RNF-08).
+# Las credenciales salen SOLO del archivo .env, que no se sube a Git (RNF-08).
+# ${NOMBRE:?mensaje}: si NOMBRE no está en el .env, Compose se detiene y
+# muestra el mensaje, en lugar de arrancar con contraseñas vacías o conocidas.
 # ============================================================
 
 services:
@@ -22,19 +21,19 @@ services:
     command: ["postgres", "-c", "timezone=America/Panama", "-c", "log_timezone=America/Panama"]
     environment:
       TZ: America/Panama
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambiar_clave_admin}
+      POSTGRES_USER: ${POSTGRES_USER:?falta en el archivo .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta en el archivo .env}
       # Contraseñas que usa el script de init para crear cada usuario
-      DONANTES_DB_PASSWORD: ${DONANTES_DB_PASSWORD:-cambiar_clave_donantes}
-      INVENTARIO_DB_PASSWORD: ${INVENTARIO_DB_PASSWORD:-cambiar_clave_inventario}
-      SOLICITUDES_DB_PASSWORD: ${SOLICITUDES_DB_PASSWORD:-cambiar_clave_solicitudes}
-      ALERTAS_DB_PASSWORD: ${ALERTAS_DB_PASSWORD:-cambiar_clave_alertas}
+      DONANTES_DB_PASSWORD: ${DONANTES_DB_PASSWORD:?falta en el archivo .env}
+      INVENTARIO_DB_PASSWORD: ${INVENTARIO_DB_PASSWORD:?falta en el archivo .env}
+      SOLICITUDES_DB_PASSWORD: ${SOLICITUDES_DB_PASSWORD:?falta en el archivo .env}
+      ALERTAS_DB_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
     volumes:
       - datos_postgres:/var/lib/postgresql/data           # los datos no se pierden
       - ./postgres/init:/docker-entrypoint-initdb.d:ro    # scripts de creación
     healthcheck:
       # La BD está "sana" cuando ya acepta conexiones por red
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:?falta en el archivo .env}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -49,7 +48,7 @@ services:
       DATABASE_PORT: 5432
       DATABASE_NAME: donantes_db
       DATABASE_USER: donantes_user
-      DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD:-cambiar_clave_donantes}
+      DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD:?falta en el archivo .env}
       INVENTARIO_URL: http://inventario:8002   # comunicación interna entre servicios
     depends_on:
       postgres:
@@ -64,7 +63,7 @@ services:
       DATABASE_PORT: 5432
       DATABASE_NAME: inventario_db
       DATABASE_USER: inventario_user
-      DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD:-cambiar_clave_inventario}
+      DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD:?falta en el archivo .env}
       ALERTAS_URL: http://alertas:8004         # a quién avisar cuando cambian existencias
       SEGUNDOS_ENTRE_REINTENTOS: 30            # reenvío de avisos pendientes
     depends_on:
@@ -80,7 +79,7 @@ services:
       DATABASE_PORT: 5432
       DATABASE_NAME: solicitudes_db
       DATABASE_USER: solicitudes_user
-      DATABASE_PASSWORD: ${SOLICITUDES_DB_PASSWORD:-cambiar_clave_solicitudes}
+      DATABASE_PASSWORD: ${SOLICITUDES_DB_PASSWORD:?falta en el archivo .env}
       INVENTARIO_URL: http://inventario:8002   # consulta existencias y registra salidas
     depends_on:
       postgres:
@@ -95,7 +94,7 @@ services:
       DATABASE_PORT: 5432
       DATABASE_NAME: alertas_db
       DATABASE_USER: alertas_user
-      DATABASE_PASSWORD: ${ALERTAS_DB_PASSWORD:-cambiar_clave_alertas}
+      DATABASE_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
     depends_on:
       postgres:
         condition: service_healthy

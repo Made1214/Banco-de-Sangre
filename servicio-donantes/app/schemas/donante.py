@@ -32,16 +32,20 @@ Observaciones = Annotated[str, StringConstraints(strip_whitespace=True, max_leng
 # ---------- Donante ----------
 
 class DonanteCreate(BaseModel):
-    """Datos para registrar un donante (RF-01)."""
+    """Datos para registrar un donante (RF-01).
+
+    Todos son obligatorios: el RF-02 pide comprobar que los datos estén
+    completos, incluidos los de contacto (teléfono, correo y dirección).
+    """
     cedula: Cedula
     nombre: Nombre
     apellido: Nombre
     fecha_nacimiento: date
     sexo: Sexo
     tipo_sanguineo: TipoSanguineo
-    telefono: Telefono | None = None
-    correo: Correo | None = None
-    direccion: Direccion | None = None
+    telefono: Telefono
+    correo: Correo
+    direccion: Direccion
 
 
 class DonanteUpdate(BaseModel):
@@ -63,9 +67,9 @@ class Donante(BaseModel):
     fecha_nacimiento: date
     sexo: str
     tipo_sanguineo: str
-    telefono: str | None
-    correo: str | None
-    direccion: str | None
+    telefono: str
+    correo: str
+    direccion: str
     estado: str
     fecha_registro: datetime
     fecha_actualizacion: datetime

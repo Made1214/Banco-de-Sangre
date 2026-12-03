@@ -1,6 +1,7 @@
 """Pruebas del servicio de solicitudes (RNF-11)."""
 
 from app.database import database
+from app.datos_iniciales import cargar_compatibilidad
 from app.reglas import asignar_unidades
 from tests.conftest import nueva_solicitud
 
@@ -27,6 +28,16 @@ def test_tabla_de_compatibilidad(cliente):
         "SELECT tipo_donante FROM compatibilidad WHERE tipo_receptor = 'AB+' ORDER BY orden_preferencia",
     )
     assert [f["tipo_donante"] for f in ab_mas] == ["AB+", "AB-", "A+", "A-", "B+", "B-", "O+", "O-"]
+
+
+def test_compatibilidad_se_carga_al_iniciar_sin_duplicar(cliente):
+    # Se vacía la tabla (dentro de la transacción de prueba) y se carga como al iniciar
+    cliente.portal.call(database.execute, "DELETE FROM compatibilidad")
+    cliente.portal.call(cargar_compatibilidad)
+    # Cargarla otra vez (como en un segundo arranque) no duplica nada: ON CONFLICT DO NOTHING
+    cliente.portal.call(cargar_compatibilidad)
+    total = cliente.portal.call(database.fetch_val, "SELECT COUNT(*) FROM compatibilidad")
+    assert total == 27
 
 
 # ---------- Registrar y evaluar (CU-08) ----------

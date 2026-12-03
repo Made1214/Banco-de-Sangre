@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.database import database
+from app.datos_iniciales import cargar_compatibilidad
 from app.routers import solicitudes, salud
 
 # ---------- Logs: se guardan en logs/app.log y también se muestran en consola ----------
@@ -27,6 +28,8 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     await database.connect()
     logger.info("Conectado a la base de datos")
+    # Al iniciar se carga la tabla de compatibilidad (Tarea 2, sección 7)
+    await cargar_compatibilidad()
     try:
         yield
     finally:

@@ -22,6 +22,16 @@ contraseñas por defecto de `docker-compose.yml`. Para usar contraseñas propias
 
 Verificación rápida: `http://localhost/donantes/salud` (igual para los demás servicios).
 
+## Datos de demostración
+
+El inventario empieza en 0 y cada donación suma 1 unidad (RN-07). Para tener existencias,
+este script registra donantes y donaciones por la API (3 por tipo; se puede cambiar):
+
+```bash
+python3 scripts/cargar_datos_demo.py                          # http://localhost, 3 por tipo
+python3 scripts/cargar_datos_demo.py http://localhost:8080 5  # otro puerto, 5 por tipo
+```
+
 ## Comandos útiles
 
 ```bash

@@ -28,9 +28,13 @@ class NivelMinimoUpdate(BaseModel):
 # ---------- Entradas ----------
 
 class EntradaCreate(BaseModel):
-    """Entrada de unidades (RF-08). La usa el servicio de donantes."""
+    """Entrada de unidades (RF-08). La usa el servicio de donantes.
+
+    RN-07: cada donación suma UNA unidad. El inventario es el dueño de las
+    existencias, así que él mismo hace cumplir la regla: solo acepta cantidad 1.
+    """
     tipo_sanguineo: TipoSanguineo
-    cantidad: int = Field(default=1, ge=1)
+    cantidad: Literal[1] = 1
     motivo: Literal["Donacion"] = "Donacion"
     referencia_origen: int | None = Field(default=None, description="ID de la donación")
 

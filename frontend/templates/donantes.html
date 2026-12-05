@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% from "macros.html" import icono, pildora, gota, chip_tipo, vacio, csrf, iniciales %}
+{% block title %}Donantes{% endblock %}
+{% block content %}
+<header class="cabecera">
+  <div>
+    <span class="cabecera-sobre">CU-01 a CU-04</span>
+    <h1>Donantes</h1>
+    <p>{{ rows | length }} en la lista · {{ rows | selectattr("estado", "equalto", "Activo") | list | length }} activos</p>
+  </div>
+  <div class="acciones">
+    <a href="{{ url_for('descargar_donantes', **filtros) }}" class="boton secundario">{{ icono("descargar") }} Descargar CSV</a>
+    <a href="{{ url_for('donantes', nuevo=1, **filtros) }}" class="boton">{{ icono("mas") }} Nuevo donante</a>
+  </div>
+</header>
+
+<div class="dos-paneles">
+  <section class="tarjeta sin-relleno">
+    {# los filtros van por GET, asi la busqueda queda en la URL #}
+    <form method="get" action="{{ url_for('donantes') }}" class="filtros">
+      <label class="campo-buscar">Cédula
+        <span class="con-icono">{{ icono("buscar") }}<input name="cedula" value="{{ filtros.cedula }}" placeholder="Ej. 8-1004-668"></span>
+      </label>
+      <label>Tipo sanguíneo
+        <select name="tipo_sanguineo">
+          <option value="">Todos</option>
+          {% for t in TIPOS %}<option {{ 'selected' if filtros.tipo_sanguineo == t }}>{{ t }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Estado
+        <select name="estado">
+          <option value="">Todos</option>
+          {% for e in ["Activo", "Inactivo"] %}<option {{ 'selected' if filtros.estado == e }}>{{ e }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="boton secundario" type="submit">Buscar</button>
+    </form>
+    <div class="tabla-caja">
+      <table>
+        <thead><tr><th>Donante</th><th>Cédula</th><th>Tipo</th><th>Teléfono</th><th>Estado</th></tr></thead>
+        <tbody>
+          {% for d in rows %}
+          <tr class="clic {{ 'elegida' if seleccionado and seleccionado.id_donante == d.id_donante }}">
+            <td>
+              <a class="persona" href="{{ url_for('donante', id=d.id_donante, **filtros) }}">
+                <span class="avatar chico">{{ iniciales(d.nombre ~ " " ~ d.apellido) }}</span>
+                <span><b>{{ d.nombre }} {{ d.apellido }}</b><small>{{ d.correo }}</small></span>
+              </a>
+            </td>
+            <td class="mono">{{ d.cedula }}</td>
+            <td>{{ chip_tipo(d.tipo_sanguineo) }}</td>
+            <td>{{ d.telefono }}</td>
+            <td>{{ pildora(d.estado) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5">{{ vacio("No hay donantes", "No se encontraron donantes con esos filtros.", "donantes") }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="panel-lateral">
+    {% if mostrar_nuevo %}
+    <section class="tarjeta">
+      <div class="tarjeta-cabecera">
+        <h2>Nuevo donante</h2>
+        <a href="{{ url_for('donantes', **filtros) }}" class="boton-icono" aria-label="Cerrar">{{ icono("cerrar") }}</a>
+      </div>
+      <form method="post" action="{{ url_for('donantes') }}" class="formulario">
+        {{ csrf() }}
+        <div class="campos dos">
+          <label>Nombre <input name="nombre" value="{{ nuevo.nombre }}" maxlength="60" required></label>
+          <label>Apellido <input name="apellido" value="{{ nuevo.apellido }}" maxlength="60" required></label>
+          <label>Cédula <input name="cedula" value="{{ nuevo.cedula }}" placeholder="8-1004-668" required></label>
+          <label>Nacimiento <input name="fecha_nacimiento" type="date" value="{{ nuevo.fecha_nacimiento }}" required></label>
+          <label>Sexo
+            <select name="sexo" required>
+              {% for s, texto in [("F", "Femenino"), ("M", "Masculino")] %}<option value="{{ s }}" {{ 'selected' if nuevo.sexo == s }}>{{ texto }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Tipo sanguíneo
+            <select name="tipo_sanguineo" required>
+              {% for t in TIPOS %}<option {{ 'selected' if nuevo.tipo_sanguineo == t }}>{{ t }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Teléfono <input name="telefono" value="{{ nuevo.telefono }}" placeholder="6000-1001" required></label>
+          <label>Correo <input name="correo" type="email" value="{{ nuevo.correo }}" maxlength="100" required></label>
+          <label class="campo-ancho">Dirección <input name="direccion" value="{{ nuevo.direccion }}" maxlength="150" required></label>
+        </div>
+        <p class="nota">Debe tener entre 18 y 65 años (RN-03). Todos los campos son obligatorios.</p>
+        <div class="botones">
+          <a href="{{ url_for('donantes', **filtros) }}" class="boton secundario">Cancelar</a>
+          <button class="boton" type="submit">Registrar donante</button>
+        </div>
+      </form>
+    </section>
+
+    {% elif seleccionado %}
+    {% set d = seleccionado %}
+    <section class="tarjeta ficha">
+      <div class="ficha-cabeza">
+        {{ gota(d.tipo_sanguineo, "grande") }}
+        <div class="ficha-texto">
+          <h2>{{ d.nombre }} {{ d.apellido }}</h2>
+          <span>ID {{ d.id_donante }} · <span class="mono">{{ d.cedula }}</span></span>
+        </div>
+        {{ pildora(d.estado) }}
+      </div>
+      <dl class="datos">
+        <div><dt>Teléfono</dt><dd>{{ d.telefono }}</dd></div>
+        <div><dt>Nacimiento</dt><dd>{{ d.fecha_nacimiento | fecha }} · {{ d.sexo }}</dd></div>
+        <div class="campo-ancho"><dt>Correo</dt><dd>{{ d.correo }}</dd></div>
+        <div class="campo-ancho"><dt>Dirección</dt><dd>{{ d.direccion }}</dd></div>
+        <div><dt>Registrado</dt><dd>{{ d.fecha_registro | fecha }}</dd></div>
+        <div><dt>Actualizado</dt><dd>{{ d.fecha_actualizacion | fecha }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="tarjeta">
+      <h3>Registrar donación</h3>
+      <form method="post" action="{{ url_for('registrar_donacion', id=d.id_donante) }}" class="formulario">
+        {{ csrf() }}
+        <div class="campos dos">
+          <label>Fecha <input name="fecha_donacion" type="date" value="{{ hoy }}" max="{{ hoy }}"></label>
+          <label>N.º de constancia <input name="numero_constancia" maxlength="20" required></label>
+          <label class="campo-ancho">Observaciones <input name="observaciones" maxlength="200" placeholder="Opcional"></label>
+        </div>
+        {% if d.estado != "Activo" %}
+          <p class="nota aviso">El donante está inactivo y no puede donar (RN-05). Cámbielo a Activo para registrar una donación.</p>
+        {% else %}
+          <p class="nota">Cada donación suma 1 unidad al inventario de su tipo (RN-07). Deben pasar 90 días entre donaciones (RN-04).</p>
+        {% endif %}
+        <div class="botones"><button class="boton" type="submit" {{ 'disabled' if d.estado != "Activo" }}>{{ icono("gota") }} Registrar donación</button></div>
+      </form>
+    </section>
+
+    <section class="tarjeta">
+      <h3>Historial de donaciones</h3>
+      {% if donaciones %}
+        <ol class="linea-tiempo">
+          {% for x in donaciones %}
+          <li>
+            <b>{{ x.fecha_donacion | fecha }} · constancia {{ x.numero_constancia }}</b>
+            <span>{{ x.observaciones or "Sin observaciones" }} · #{{ x.id_donacion }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        {{ vacio("Sin donaciones todavía", "Cada donación suma 1 unidad al inventario de su tipo.") }}
+      {% endif %}
+    </section>
+
+    <section class="tarjeta">
+      <h3>Actualizar datos</h3>
+      <form method="post" action="{{ url_for('actualizar_donante', id=d.id_donante) }}" class="formulario">
+        {{ csrf() }}
+        <div class="campos dos">
+          <label>Teléfono <input name="telefono" value="{{ d.telefono }}"></label>
+          <label>Correo <input name="correo" type="email" value="{{ d.correo }}"></label>
+          <label class="campo-ancho">Dirección <input name="direccion" value="{{ d.direccion }}"></label>
+          <label>Estado
+            <select name="estado">{% for e in ["Activo", "Inactivo"] %}<option {{ 'selected' if d.estado == e }}>{{ e }}</option>{% endfor %}</select>
+          </label>
+          <label>Tipo sanguíneo
+            {# RN-06: con donaciones el tipo ya no se cambia #}
+            <select name="tipo_sanguineo" {{ 'disabled' if donaciones }}>{% for t in TIPOS %}<option {{ 'selected' if d.tipo_sanguineo == t }}>{{ t }}</option>{% endfor %}</select>
+          </label>
+        </div>
+        {% if donaciones %}<p class="nota">El tipo sanguíneo no se puede cambiar porque ya tiene donaciones (RN-06).</p>{% endif %}
+        <div class="botones"><button class="boton secundario" type="submit">Guardar cambios</button></div>
+      </form>
+    </section>
+
+    {% else %}
+    <section class="tarjeta">
+      {{ vacio("Ningún donante seleccionado", "Elija una fila de la lista para ver sus datos, actualizarlos o registrar una donación.", "donantes") }}
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

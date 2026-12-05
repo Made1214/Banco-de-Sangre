@@ -1,0 +1,166 @@
+"""Pruebas del frontend con la API simulada: no escriben nada en las bases reales."""
+import importlib.util
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("FLASK_SECRET_KEY", "clave-solo-para-pruebas-de-32-bytes-o-mas")
+
+spec = importlib.util.spec_from_file_location("frontend_app", Path(__file__).resolve().parents[1] / "app.py")
+portal = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = portal
+spec.loader.exec_module(portal)
+
+DONANTE = {
+    "id_donante": 1, "cedula": "8-1004-668", "nombre": "Ana", "apellido": "<script>x</script>",
+    "fecha_nacimiento": "2000-05-10", "sexo": "F", "tipo_sanguineo": "O+", "telefono": "6000-1001",
+    "correo": "ana@correo.com", "direccion": "Panamá", "estado": "Activo",
+    "fecha_registro": "2026-12-05T10:00:00-05:00", "fecha_actualizacion": "2026-12-05T10:00:00-05:00",
+}
+
+
+class FrontendTests(unittest.TestCase):
+    def setUp(self):
+        portal.app.config["TESTING"] = True
+        portal.sessions.clear()
+        self.client = portal.app.test_client()
+        self.calls = []
+        self.roles = ["REGISTRO"]
+        self.patcher = patch.object(portal, "call_api", side_effect=self.api)
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+
+    # respuestas falsas de la API
+    def api(self, path, method="GET", token=None, **kwargs):
+        self.calls.append((path, method, token, kwargs))
+        if path == "/api/auth/login":
+            if kwargs["json"]["password"] != "clave-buena":
+                raise portal.APIError("Credenciales inválidas o cuenta no disponible", 401)
+            return {"access_token": "token-solo-del-servidor", "token_type": "bearer"}
+        if path == "/api/auth/me":
+            return {"id": "uuid", "username": "prueba", "roles": self.roles}
+        if path == "/donantes" and method == "POST":
+            if kwargs["json"]["cedula"] == "mala":
+                raise portal.APIError("Datos inválidos: cedula - Formato inválido.", 422)
+            return {**DONANTE, "id_donante": 7}
+        if path == "/donantes":
+            return [DONANTE]
+        if path == "/donantes/1" and method == "PUT":
+            return DONANTE
+        if path == "/donantes/1":
+            return DONANTE
+        if path == "/donantes/1/donaciones":
+            return []
+        if path == "/inventario":
+            return [{"tipo_sanguineo": t, "cantidad_disponible": 3, "nivel_minimo": 10,
+                     "fecha_actualizacion": "2026-12-05T10:00:00-05:00"} for t in portal.TIPOS]
+        if path in ("/alertas", "/solicitudes", "/inventario/movimientos"):
+            return []
+        if path.endswith("/salud"):
+            return {"estado": "activo"}
+        raise AssertionError(f"ruta no simulada: {method} {path}")
+
+    def csrf(self):
+        with self.client.session_transaction() as state:
+            return state["csrf"]
+
+    def login(self):
+        self.client.get("/app/")
+        return self.client.post("/app/", data={"csrf": self.csrf(), "username": "prueba", "password": "clave-buena"})
+
+    def escrituras(self):
+        return [c for c in self.calls if c[1] in ("POST", "PUT", "PATCH") and not c[0].startswith("/api/auth")]
+
+    def test_sin_sesion_y_sin_csrf(self):
+        self.assertEqual(self.client.get("/app/inicio").status_code, 302)
+        self.assertEqual(self.client.get("/app/donantes").status_code, 302)
+        self.assertEqual(self.client.post("/app/", data={"username": "a", "password": "b"}).status_code, 400)
+        self.assertFalse(self.calls)
+
+    def test_login_e_inicio_sin_mostrar_el_token(self):
+        self.assertEqual(self.login().status_code, 302)
+        html = self.client.get("/app/inicio").get_data(as_text=True)
+        self.assertIn("Unidades disponibles", html)
+        self.assertNotIn("token-solo-del-servidor", html)
+
+    def test_jinja_escapa_los_datos(self):
+        self.login()
+        html = self.client.get("/app/donantes").get_data(as_text=True)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertNotIn("<script>x</script>", html)
+
+    def test_menu_y_permisos_por_rol(self):
+        self.login()
+        html = self.client.get("/app/inicio").get_data(as_text=True)
+        self.assertIn('href="/app/donantes"', html)
+        self.assertNotIn('href="/app/alertas"', html)
+        self.assertEqual(self.client.get("/app/alertas").status_code, 403)
+        self.assertEqual(self.client.get("/app/solicitudes").status_code, 403)
+
+    def test_crear_donante_y_redirigir(self):
+        self.login()
+        datos = {"csrf": self.csrf(), "nombre": " Ana ", "apellido": "Paz", "cedula": "8-1-1",
+                 "fecha_nacimiento": "2000-01-01", "sexo": "F", "tipo_sanguineo": "O+",
+                 "telefono": "6000-1001", "correo": "ana@correo.com", "direccion": "Panamá"}
+        respuesta = self.client.post("/app/donantes", data=datos)
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(respuesta.headers["Location"].endswith("/app/donantes/7"))
+        escritas = self.escrituras()
+        self.assertEqual(len(escritas), 1)
+        self.assertEqual(escritas[0][3]["json"]["nombre"], "Ana")
+        self.assertEqual(escritas[0][2], "token-solo-del-servidor")
+
+    def test_error_de_validacion_se_muestra(self):
+        self.login()
+        respuesta = self.client.post("/app/donantes", data={"csrf": self.csrf(), "cedula": "mala"})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn("Formato inválido", respuesta.get_data(as_text=True))
+
+    def test_actualizar_envia_solo_lo_que_cambio(self):
+        self.login()
+        self.client.post("/app/donantes/1/actualizar", data={
+            "csrf": self.csrf(), "telefono": "6999-0000", "correo": DONANTE["correo"],
+            "direccion": DONANTE["direccion"], "estado": "Activo", "tipo_sanguineo": "O+"})
+        self.assertEqual(self.escrituras()[0][3]["json"], {"telefono": "6999-0000"})
+
+    def test_descargar_csv(self):
+        self.login()
+        respuesta = self.client.get("/app/donantes/descargar")
+        self.assertEqual(respuesta.mimetype, "text/csv")
+        self.assertIn("cedula,nombre", respuesta.get_data(as_text=True))
+
+    def test_login_malo_y_cerrar_sesion(self):
+        self.client.get("/app/")
+        respuesta = self.client.post("/app/", data={"csrf": self.csrf(), "username": "prueba", "password": "mala"})
+        self.assertEqual(respuesta.status_code, 401)
+        self.login()
+        self.assertEqual(self.client.post("/app/logout", data={"csrf": self.csrf()}).status_code, 302)
+        self.assertFalse(portal.sessions)
+        self.assertEqual(self.client.get("/app/inicio").status_code, 302)
+
+    def test_token_vencido_y_api_caida(self):
+        self.login()
+        with patch.object(portal, "call_api", side_effect=portal.APIError("Token vencido", 401)):
+            self.assertEqual(self.client.get("/app/inicio").status_code, 302)
+        self.assertFalse(portal.sessions)
+        self.login()
+        with patch.object(portal, "call_api", side_effect=portal.APIError("API apagada")):
+            respuesta = self.client.get("/app/donantes")
+            self.assertEqual(respuesta.status_code, 503)
+            self.assertIn("API apagada", respuesta.get_data(as_text=True))
+
+    def test_cada_rol_entra_a_sus_paginas(self):
+        for roles, paginas in [(["REGISTRO"], ["/app/inicio", "/app/donantes", "/app/donantes/1", "/app/inventario", "/app/acerca"]),
+                               (["ADMIN"], ["/app/inicio", "/app/inventario", "/app/alertas"]),
+                               (["SOLICITANTE"], ["/app/inicio", "/app/solicitudes"])]:
+            self.roles = roles
+            self.login()
+            for pagina in paginas:
+                with self.subTest(rol=roles[0], pagina=pagina):
+                    self.assertEqual(self.client.get(pagina).status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

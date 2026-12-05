@@ -1,0 +1,14 @@
+{% from "macros.html" import icono %}
+{# Jinja escapa solo los mensajes y los datos de la API #}
+{% with mensajes = get_flashed_messages(with_categories=true) %}
+  {% if mensajes %}
+  <div class="mensajes">
+    {% for categoria, mensaje in mensajes %}
+      <div class="mensaje {{ 'error' if categoria == 'error' else 'exito' }}" role="status">
+        {{ icono("aviso" if categoria == "error" else "check") }}
+        <span>{{ mensaje }}</span>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}

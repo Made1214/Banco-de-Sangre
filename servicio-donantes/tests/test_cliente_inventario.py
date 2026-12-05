@@ -2,11 +2,10 @@ import asyncio
 import json
 
 import httpx
-import jwt
 import pytest
 
 from app.clientes import inventario
-from app.seguridad import ALGORITMO, JWT_CLAVE
+from app.security.jwt import decode_access_token
 
 
 def usar_inventario_simulado(monkeypatch, respuestas):
@@ -65,7 +64,6 @@ def test_la_llamada_lleva_token_de_sistema(monkeypatch):
                         lambda **kwargs: clase_original(transport=httpx.MockTransport(manejar), **kwargs))
     asyncio.run(inventario.registrar_entrada("O+", 7))
 
-    token = encabezados[0].removeprefix("Bearer ")
-    datos = jwt.decode(token, JWT_CLAVE, algorithms=[ALGORITMO])
-    assert datos["rol"] == "sistema"
-    assert datos["sub"] == "donantes"
+    claims = decode_access_token(encabezados[0].removeprefix("Bearer "))
+    assert claims.roles == ["SISTEMA"]
+    assert claims.sub == "servicio-donantes"

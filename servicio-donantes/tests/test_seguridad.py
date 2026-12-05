@@ -2,39 +2,45 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 
-from app.seguridad import ALGORITMO, JWT_CLAVE
+from app.security.jwt import get_jwt_settings
 from tests.conftest import encabezado
+
+MENSAJE_401 = "Credenciales inválidas o cuenta no disponible"
+
+
+def token_a_mano(datos, clave):
+    return {"Authorization": f"Bearer {jwt.encode(datos, clave, algorithm='HS256')}"}
 
 
 def test_sin_token_responde_401(cliente):
     del cliente.headers["Authorization"]
     respuesta = cliente.get("/donantes")
     assert respuesta.status_code == 401
-    assert respuesta.json()["detail"] == "Debe iniciar sesión para usar esta ruta."
+    assert respuesta.json()["detail"] == MENSAJE_401
 
 
 def test_otro_rol_responde_403(cliente):
-    respuesta = cliente.get("/donantes", headers=encabezado("solicitante"))
+    respuesta = cliente.get("/donantes", headers=encabezado("SOLICITANTE"))
     assert respuesta.status_code == 403
 
 
 def test_token_vencido(cliente):
-    respuesta = cliente.get("/donantes", headers=encabezado("registro", minutos=-1))
+    respuesta = cliente.get("/donantes", headers=encabezado("REGISTRO", minutos=-1))
     assert respuesta.status_code == 401
-    assert "venció" in respuesta.json()["detail"]
 
 
 def test_token_con_otra_clave(cliente):
-    vence = datetime.now(timezone.utc) + timedelta(minutes=5)
-    falso = jwt.encode({"sub": "x", "rol": "registro", "exp": vence}, "otra-clave", algorithm=ALGORITMO)
-    respuesta = cliente.get("/donantes", headers={"Authorization": f"Bearer {falso}"})
+    ahora = datetime.now(timezone.utc)
+    datos = {"sub": "x", "username": "x", "roles": ["REGISTRO"], "iat": ahora,
+             "exp": ahora + timedelta(minutes=5)}
+    respuesta = cliente.get("/donantes", headers=token_a_mano(datos, "otra-clave-de-al-menos-32-bytes!!"))
     assert respuesta.status_code == 401
-    assert respuesta.json()["detail"] == "Token inválido."
+    assert respuesta.json()["detail"] == MENSAJE_401
 
 
 def test_token_sin_vencimiento(cliente):
-    sin_exp = jwt.encode({"sub": "x", "rol": "registro"}, JWT_CLAVE, algorithm=ALGORITMO)
-    respuesta = cliente.get("/donantes", headers={"Authorization": f"Bearer {sin_exp}"})
+    datos = {"sub": "x", "username": "x", "roles": ["REGISTRO"], "iat": datetime.now(timezone.utc)}
+    respuesta = cliente.get("/donantes", headers=token_a_mano(datos, get_jwt_settings().jwt_secret_key))
     assert respuesta.status_code == 401
 
 

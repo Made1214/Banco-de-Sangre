@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.database import database
+from app.security.jwt import get_jwt_settings
 from app.datos_iniciales import cargar_compatibilidad
 from app.routers import solicitudes, salud
 
@@ -30,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # revisa JWT_SECRET_KEY antes de aceptar peticiones
+    get_jwt_settings()
     await database.connect()
     logger.info("Conectado a la base de datos")
     # llena la tabla de compatibilidad si todavia esta vacia

@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from app.avisos import ciclo_de_reenvio
 from app.database import database
+from app.security.jwt import get_jwt_settings
 from app.routers import inventario, salud
 
 # logs en consola y en logs/app.log
@@ -32,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # revisa JWT_SECRET_KEY antes de aceptar peticiones
+    get_jwt_settings()
     await database.connect()
     logger.info("Conectado a la base de datos")
 

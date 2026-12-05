@@ -7,7 +7,7 @@ def test_sin_token_responde_401(cliente):
 
 
 def test_solicitante_no_ve_el_inventario(cliente):
-    assert cliente.get("/inventario", headers=encabezado("solicitante")).status_code == 403
+    assert cliente.get("/inventario", headers=encabezado("SOLICITANTE")).status_code == 403
 
 
 def test_solo_admin_cambia_el_minimo(cliente):
@@ -16,4 +16,4 @@ def test_solo_admin_cambia_el_minimo(cliente):
 
 
 def test_otro_servicio_puede_consultar(cliente):
-    assert cliente.get("/inventario", headers=encabezado("sistema")).status_code == 200
+    assert cliente.get("/inventario", headers=encabezado("SISTEMA")).status_code == 200

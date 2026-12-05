@@ -20,11 +20,13 @@ from app.schemas.inventario import (
 router = APIRouter(prefix="/inventario", tags=["inventario"])
 
 # SISTEMA es el rol de los tokens que usan los otros servicios al llamar al inventario;
-# el administrador entra a todo y es el unico que cambia el nivel minimo
+# el administrador consulta todo y es el unico que cambia el nivel minimo
 REGISTRO_ADMIN_SISTEMA = requiere_roles("REGISTRO", "ADMIN", "SISTEMA")
 SOLO_ADMIN = requiere_roles("ADMIN")
 # RN-07: las entradas solo llegan por una donacion, asi que solo las registra el servicio de donantes
 SOLO_SISTEMA = requiere_roles("SISTEMA")
+# CU-06: los descartes los hace el personal de registro; el sistema saca las unidades de las solicitudes
+REGISTRO_SISTEMA = requiere_roles("REGISTRO", "SISTEMA")
 
 
 # busca si ya hay movimientos con esa referencia, para no registrarlos dos veces
@@ -109,13 +111,13 @@ async def guardar_entrada(datos: EntradaCreate):
     "/salidas",
     response_model=list[Movimiento],
     status_code=201,
-    summary="Registrar salida (Personal de registro, administrador y Sistema)",
+    summary="Registrar salida (Personal de registro y Sistema)",
     description="El personal de registro la usa para descartes (CU-06) y el servicio de solicitudes al aprobar una solicitud (CU-08). RF-09.",
 )
 async def registrar_salida(
     datos: SalidaCreate,
     tareas: BackgroundTasks,
-    claims: Annotated[TokenClaims, REGISTRO_ADMIN_SISTEMA],
+    claims: Annotated[TokenClaims, REGISTRO_SISTEMA],
 ):
     # el personal solo descarta; las salidas por solicitud las registra el servicio de solicitudes
     if datos.motivo == "Solicitud" and "SISTEMA" not in claims.roles:

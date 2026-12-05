@@ -88,6 +88,7 @@
   </section>
 
   <aside class="panel-lateral">
+    {% if puede(user, "descartar") %}
     <section class="tarjeta">
       <h3>{{ icono("salida", "titulo-icono rojo") }} Descartar unidades</h3>
       <form method="post" action="{{ url_for('registrar_salida') }}" class="formulario">
@@ -102,12 +103,13 @@
         <div class="botones"><button class="boton" type="submit">Registrar descarte</button></div>
       </form>
     </section>
+    {% endif %}
     <section class="tarjeta">
       <h3>{{ icono("entrada", "titulo-icono verde") }} Cómo cambian las existencias</h3>
       <ul class="pasos">
         <li><b>Donación</b><span>Cada donación registrada en Donantes suma 1 unidad del tipo del donante.</span></li>
         <li><b>Solicitud</b><span>Cada solicitud aprobada descuenta sola las unidades que se le asignaron.</span></li>
-        <li><b>Descarte</b><span>Las unidades vencidas o dañadas se sacan con el formulario de arriba.</span></li>
+        <li><b>Descarte</b><span>El personal de registro saca las unidades vencidas o dañadas.</span></li>
       </ul>
     </section>
   </aside>

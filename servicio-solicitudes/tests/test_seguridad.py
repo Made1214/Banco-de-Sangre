@@ -14,5 +14,10 @@ def test_registro_no_crea_solicitudes(cliente):
     assert respuesta.status_code == 403
 
 
-def test_administrador_tambien_ve_solicitudes(cliente):
-    assert cliente.get("/solicitudes", headers=encabezado("ADMIN")).status_code == 200
+def test_administrador_consulta_pero_no_modifica(cliente):
+    admin = encabezado("ADMIN")
+    assert cliente.get("/solicitudes", headers=admin).status_code == 200
+    # registrar, reintentar y cancelar son del personal solicitante (CU-08, CU-09)
+    assert cliente.post("/solicitudes", json={}, headers=admin).status_code == 403
+    assert cliente.post("/solicitudes/1/reevaluar", headers=admin).status_code == 403
+    assert cliente.patch("/solicitudes/1/cancelar", headers=admin).status_code == 403

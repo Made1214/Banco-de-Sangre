@@ -2,6 +2,8 @@
 {% from "macros.html" import icono, pildora, gota, chip_tipo, vacio, csrf, iniciales %}
 {% block title %}Donantes{% endblock %}
 {% block content %}
+{# el administrador consulta; registrar y editar es del personal de registro #}
+{% set edita = puede(user, "editar_donantes") %}
 <header class="cabecera">
   <div>
     <span class="cabecera-sobre">Registro</span>
@@ -10,7 +12,7 @@
   </div>
   <div class="acciones">
     <a href="{{ url_for('descargar_donantes', **filtros) }}" class="boton secundario">{{ icono("descargar") }} Descargar CSV</a>
-    <a href="{{ url_for('donantes', nuevo=1, **filtros) }}" class="boton">{{ icono("mas") }} Nuevo donante</a>
+    {% if edita %}<a href="{{ url_for('donantes', nuevo=1, **filtros) }}" class="boton">{{ icono("mas") }} Nuevo donante</a>{% endif %}
   </div>
 </header>
 
@@ -117,6 +119,7 @@
       </dl>
     </section>
 
+    {% if edita %}
     <section class="tarjeta">
       <h3>Registrar donación</h3>
       <form method="post" action="{{ url_for('registrar_donacion', id=d.id_donante) }}" class="formulario">
@@ -134,6 +137,7 @@
         <div class="botones"><button class="boton" type="submit" {{ 'disabled' if d.estado != "Activo" }}>{{ icono("gota") }} Registrar donación</button></div>
       </form>
     </section>
+    {% endif %}
 
     <section class="tarjeta">
       <h3>Historial de donaciones</h3>
@@ -147,10 +151,11 @@
           {% endfor %}
         </ol>
       {% else %}
-        {{ vacio("Sin donaciones todavía", "Las donaciones que registre aparecerán aquí.") }}
+        {{ vacio("Sin donaciones todavía", "Las donaciones registradas aparecerán aquí.") }}
       {% endif %}
     </section>
 
+    {% if edita %}
     <section class="tarjeta">
       <h3>Actualizar datos</h3>
       <form method="post" action="{{ url_for('actualizar_donante', id=d.id_donante) }}" class="formulario">
@@ -171,10 +176,11 @@
         <div class="botones"><button class="boton secundario" type="submit">Guardar cambios</button></div>
       </form>
     </section>
+    {% endif %}
 
     {% else %}
     <section class="tarjeta">
-      {{ vacio("Ningún donante seleccionado", "Elija a una persona de la lista para ver sus datos o registrar una donación.", "donantes") }}
+      {{ vacio("Ningún donante seleccionado", "Elija a una persona de la lista para ver sus datos" ~ (" o registrar una donación." if edita else " y sus donaciones."), "donantes") }}
     </section>
     {% endif %}
   </aside>

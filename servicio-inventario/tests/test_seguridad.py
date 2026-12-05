@@ -19,11 +19,12 @@ def test_otro_servicio_puede_consultar(cliente):
     assert cliente.get("/inventario", headers=encabezado("SISTEMA")).status_code == 200
 
 
-def test_administrador_registra_descartes(cliente):
+def test_administrador_consulta_pero_no_descarta(cliente):
+    assert cliente.get("/inventario", headers=encabezado("ADMIN")).status_code == 200
+    # el descarte es del personal de registro (CU-06)
     respuesta = cliente.post("/inventario/salidas", headers=encabezado("ADMIN"), json={
         "motivo": "Descarte", "detalles": [{"tipo_sanguineo": "O+", "cantidad": 1}]})
-    # 409 porque no hay unidades: paso el control de permisos
-    assert respuesta.status_code == 409
+    assert respuesta.status_code == 403
 
 
 def test_entradas_solo_por_donacion(cliente):

@@ -30,7 +30,13 @@ async def buscar_donante(id: int):
 
 
 # RF-01 / RF-02: registrar donante
-@router.post("", response_model=Donante, status_code=201)
+@router.post(
+    "",
+    response_model=Donante,
+    status_code=201,
+    summary="Registrar donante",
+    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-01 · **Requerimiento:** RF-01, RF-02",
+)
 async def registrar_donante(datos: DonanteCreate):
     # El formato de cada campo ya lo validó Pydantic; aquí van las reglas de negocio
     edad = calcular_edad(datos.fecha_nacimiento, date.today())
@@ -51,7 +57,12 @@ async def registrar_donante(datos: DonanteCreate):
 
 
 # RF-03: listar y filtrar donantes
-@router.get("", response_model=list[Donante])
+@router.get(
+    "",
+    response_model=list[Donante],
+    summary="Listar y buscar donantes",
+    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-03",
+)
 async def listar_donantes(
     cedula: str | None = Query(None, description="Cédula exacta, ej. 8-1004-668"),
     tipo_sanguineo: TipoSanguineo | None = Query(None, description="Ej. O+ (en la URL: O%2B)"),
@@ -73,13 +84,23 @@ async def listar_donantes(
 
 
 # RF-03: consultar un donante
-@router.get("/{id}", response_model=Donante)
+@router.get(
+    "/{id}",
+    response_model=Donante,
+    summary="Consultar un donante",
+    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-03",
+)
 async def obtener_donante(id: IdDonante):
     return await buscar_donante(id)
 
 
 # RF-04: actualizar donante
-@router.put("/{id}", response_model=Donante)
+@router.put(
+    "/{id}",
+    response_model=Donante,
+    summary="Actualizar donante",
+    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-03 · **Requerimiento:** RF-02, RF-04",
+)
 async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     # Solo se toman los campos que el cliente envió
     cambios = datos.model_dump(exclude_unset=True, exclude_none=True)
@@ -110,7 +131,13 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
 
 
 # RF-05: registrar donación
-@router.post("/{id}/donaciones", response_model=Donacion, status_code=201)
+@router.post(
+    "/{id}/donaciones",
+    response_model=Donacion,
+    status_code=201,
+    summary="Registrar donación",
+    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-04 · **Requerimiento:** RF-05, RF-08",
+)
 async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
     donante = await buscar_donante(id)
     fecha = datos.fecha_donacion
@@ -174,7 +201,12 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
 
 
 # RF-06: historial de donaciones
-@router.get("/{id}/donaciones", response_model=list[Donacion])
+@router.get(
+    "/{id}/donaciones",
+    response_model=list[Donacion],
+    summary="Historial de donaciones",
+    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-06",
+)
 async def historial_donaciones(id: IdDonante):
     await buscar_donante(id)  # 404 si no existe
     query = (

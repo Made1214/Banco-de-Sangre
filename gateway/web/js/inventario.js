@@ -23,7 +23,7 @@ async function cargarExistencias() {
       <div class="tabla-caja">
         <table>
           <thead>
-            <tr><th>Tipo</th><th>Disponible</th><th class="col-nivel">Nivel</th><th>Situación</th><th>Actualizado</th><th>Nivel mínimo</th></tr>
+            <tr><th>Tipo</th><th>Disponible</th><th class="col-nivel">Nivel</th><th>Situación</th><th>Actualizado</th><th data-roles="admin">Nivel mínimo</th></tr>
           </thead>
           <tbody>
             ${existencias.map((e, i) => {
@@ -35,7 +35,7 @@ async function cargarExistencias() {
                   <td>${barraNivel(e.cantidad_disponible, e.nivel_minimo)}</td>
                   <td>${pildora(situacion.texto, situacion.clase)}</td>
                   <td class="debil">${fechaCorta(e.fecha_actualizacion)}</td>
-                  <td>
+                  <td data-roles="admin">
                     <input type="number" min="0" class="input-corto" id="minimo-${i}" value="${e.nivel_minimo}"
                            aria-label="Nivel mínimo de ${escapar(e.tipo_sanguineo)}">
                     <button class="secundario pequeno" onclick="cambiarNivelMinimo('${e.tipo_sanguineo}', ${i})">Guardar</button>

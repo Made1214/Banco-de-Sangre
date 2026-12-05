@@ -2,15 +2,19 @@
 {% from "macros.html" import icono, pildora, gota, chip_tipo, vacio, csrf %}
 {% block title %}Solicitudes{% endblock %}
 {% block content %}
+{# el administrador consulta; registrar, reintentar y cancelar es del personal solicitante #}
+{% set edita = puede(user, "editar_solicitudes") %}
 <header class="cabecera">
   <div>
     <span class="cabecera-sobre">Hospitales</span>
     <h1>Solicitudes de sangre</h1>
     <p>Cada solicitud se revisa al momento: si hay sangre compatible se aprueba y las unidades se descuentan del inventario.</p>
   </div>
+  {% if edita %}
   <div class="acciones">
     <a href="{{ url_for('solicitudes', nueva=1, **filtros) }}" class="boton">{{ icono("mas") }} Nueva solicitud</a>
   </div>
+  {% endif %}
 </header>
 
 <section class="indicadores">
@@ -118,11 +122,13 @@
       {% elif s.estado == "Rechazada" %}
         <div class="recuadro critico"><b>Motivo del rechazo:</b> {{ s.motivo_rechazo or "Sin unidades compatibles suficientes." }}</div>
       {% elif s.estado == "Pendiente" %}
-        <div class="recuadro aviso">No se pudo revisar el inventario cuando llegó. Puede intentarlo de nuevo o cancelarla.</div>
+        <div class="recuadro aviso">No se pudo revisar el inventario cuando llegó.{% if edita %} Puede intentarlo de nuevo o cancelarla.{% else %} El personal solicitante puede intentarlo de nuevo o cancelarla.{% endif %}</div>
+        {% if edita %}
         <div class="botones">
           <form method="post" action="{{ url_for('cancelar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton secundario" type="submit">Cancelar solicitud</button></form>
           <form method="post" action="{{ url_for('reevaluar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton" type="submit">{{ icono("refrescar") }} Intentar de nuevo</button></form>
         </div>
+        {% endif %}
       {% else %}
         <div class="recuadro neutro">La solicitud fue cancelada.</div>
       {% endif %}

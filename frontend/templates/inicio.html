@@ -9,11 +9,11 @@
     <p>{{ fecha_larga }}</p>
   </div>
   <div class="acciones">
-    {% if puede(user, "donantes") %}
-      <a href="{{ url_for('donantes', nuevo=1) }}" class="boton {{ 'secundario' if puede(user, 'alertas') }}">{{ icono("mas") }} Registrar donante</a>
+    {% if puede(user, "editar_donantes") %}
+      <a href="{{ url_for('donantes', nuevo=1) }}" class="boton">{{ icono("mas") }} Registrar donante</a>
     {% endif %}
-    {% if puede(user, "solicitudes") %}
-      <a href="{{ url_for('solicitudes', nueva=1) }}" class="boton {{ 'secundario' if puede(user, 'alertas') }}">{{ icono("mas") }} Nueva solicitud</a>
+    {% if puede(user, "editar_solicitudes") %}
+      <a href="{{ url_for('solicitudes', nueva=1) }}" class="boton">{{ icono("mas") }} Nueva solicitud</a>
     {% endif %}
     {% if puede(user, "alertas") %}
       <a href="{{ url_for('alertas') }}" class="boton">{{ icono("alertas") }} Revisar alertas</a>

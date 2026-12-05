@@ -46,12 +46,16 @@ NOMBRE_ROL = {
     "SOLICITANTE": "Personal solicitante",
 }
 
-# que roles entran a cada seccion (los mismos permisos que revisa la API).
-# el administrador entra a todo; los demas solo a lo de su trabajo
+# que roles entran a cada seccion y quien hace cada accion (los mismos permisos que
+# revisa la API). El administrador consulta todo, pero cada accion la hace el actor
+# del caso de uso: registro con los donantes, el solicitante con las solicitudes
 PERMISOS = {
     "donantes": ["REGISTRO", "ADMIN"],
     "inventario": ["REGISTRO", "ADMIN"],
     "solicitudes": ["SOLICITANTE", "ADMIN"],
+    "editar_donantes": ["REGISTRO"],
+    "descartar": ["REGISTRO"],
+    "editar_solicitudes": ["SOLICITANTE"],
     "nivel_minimo": ["ADMIN"],
     "alertas": ["ADMIN"],
     "estado": ["ADMIN"],
@@ -378,6 +382,8 @@ def filtros_donantes():
 @requiere_rol("donantes")
 def donantes(user, token):
     nuevo = {}
+    if request.method == "POST" and not puede(user, "editar_donantes"):
+        abort(403)
     if request.method == "POST":
         campos = ("nombre", "apellido", "cedula", "fecha_nacimiento", "sexo", "tipo_sanguineo",
                   "telefono", "correo", "direccion")
@@ -391,7 +397,8 @@ def donantes(user, token):
     rows = buscar("/donantes", token, **filtros)
     return render_template("donantes.html", user=user, rows=rows, filtros=filtros,
                            seleccionado=None, nuevo=nuevo,
-                           mostrar_nuevo=request.method == "POST" or request.args.get("nuevo") == "1")
+                           mostrar_nuevo=puede(user, "editar_donantes")
+                           and (request.method == "POST" or request.args.get("nuevo") == "1"))
 
 
 @app.get("/app/donantes/<int:id>")
@@ -408,7 +415,7 @@ def donante(user, token, id):
 
 @app.post("/app/donantes/<int:id>/actualizar")
 @login_required
-@requiere_rol("donantes")
+@requiere_rol("editar_donantes")
 def actualizar_donante(user, token, id):
     actual = call_api(f"/donantes/{id}", token=token)
     # se envian solo los campos que cambiaron
@@ -426,7 +433,7 @@ def actualizar_donante(user, token, id):
 
 @app.post("/app/donantes/<int:id>/donaciones")
 @login_required
-@requiere_rol("donantes")
+@requiere_rol("editar_donantes")
 def registrar_donacion(user, token, id):
     datos = {
         "fecha_donacion": request.form.get("fecha_donacion") or date.today().isoformat(),
@@ -481,7 +488,7 @@ def inventario(user, token):
 # y las salidas por solicitud con cada solicitud aprobada
 @app.post("/app/inventario/salida")
 @login_required
-@requiere_rol("inventario")
+@requiere_rol("descartar")
 def registrar_salida(user, token):
     tipo = request.form.get("tipo_sanguineo")
     cantidad = request.form.get("cantidad", type=int) or 0
@@ -523,6 +530,8 @@ def pagina_solicitudes(user, token, seleccionada=None, nueva=None, mostrar_nueva
 @login_required
 @requiere_rol("solicitudes")
 def solicitudes(user, token):
+    if request.method == "POST" and not puede(user, "editar_solicitudes"):
+        abort(403)
     if request.method == "POST":
         nueva = {campo: request.form.get(campo, "").strip()
                  for campo in ("nombre_receptor", "tipo_sanguineo_receptor", "prioridad", "solicitante")}
@@ -538,7 +547,8 @@ def solicitudes(user, token):
             flash(texto, tipo)
             return redirect(url_for("solicitud", id=creada["id_solicitud"]))
         return pagina_solicitudes(user, token, nueva=nueva, mostrar_nueva=True)
-    return pagina_solicitudes(user, token, mostrar_nueva=request.args.get("nueva") == "1")
+    return pagina_solicitudes(user, token, mostrar_nueva=puede(user, "editar_solicitudes")
+                              and request.args.get("nueva") == "1")
 
 
 @app.get("/app/solicitudes/<int:id>")
@@ -550,7 +560,7 @@ def solicitud(user, token, id):
 
 @app.post("/app/solicitudes/<int:id>/reevaluar")
 @login_required
-@requiere_rol("solicitudes")
+@requiere_rol("editar_solicitudes")
 def reevaluar_solicitud(user, token, id):
     s = enviar(f"/solicitudes/{id}/reevaluar", "POST", token)
     if s:
@@ -560,7 +570,7 @@ def reevaluar_solicitud(user, token, id):
 
 @app.post("/app/solicitudes/<int:id>/cancelar")
 @login_required
-@requiere_rol("solicitudes")
+@requiere_rol("editar_solicitudes")
 def cancelar_solicitud(user, token, id):
     enviar(f"/solicitudes/{id}/cancelar", "PATCH", token, exito="Solicitud cancelada.")
     return redirect(url_for("solicitud", id=id))

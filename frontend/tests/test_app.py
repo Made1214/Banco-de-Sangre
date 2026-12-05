@@ -180,6 +180,20 @@ class FrontendTests(unittest.TestCase):
         self.assertIn("Alertas sin atender", html)
         self.assertIn("Solicitudes de hoy", html)
 
+    def test_administrador_consulta_pero_no_modifica(self):
+        self.roles = ["ADMIN"]
+        self.login()
+        html = self.client.get("/app/donantes/1").get_data(as_text=True)
+        self.assertNotIn("Nuevo donante", html)
+        self.assertNotIn("Registrar donación", html)
+        self.assertNotIn("Nueva solicitud", self.client.get("/app/solicitudes").get_data(as_text=True))
+        self.assertNotIn("Descartar unidades", self.client.get("/app/inventario").get_data(as_text=True))
+        for pagina in ("/app/donantes", "/app/donantes/1/donaciones", "/app/donantes/1/actualizar",
+                       "/app/solicitudes", "/app/solicitudes/1/cancelar", "/app/inventario/salida"):
+            with self.subTest(pagina=pagina):
+                self.assertEqual(self.client.post(pagina, data={"csrf": self.csrf()}).status_code, 403)
+        self.assertFalse(self.escrituras())
+
     def test_registro_no_cambia_el_minimo(self):
         self.login()
         respuesta = self.client.post("/app/inventario/minimo", data={"csrf": self.csrf(), "tipo_sanguineo": "O+", "nivel_minimo": "5"})

@@ -49,5 +49,11 @@ def test_salud_no_pide_token(cliente):
     assert cliente.get("/donantes/salud").status_code == 200
 
 
-def test_administrador_tambien_ve_donantes(cliente):
-    assert cliente.get("/donantes", headers=encabezado("ADMIN")).status_code == 200
+def test_administrador_consulta_pero_no_modifica(cliente):
+    admin = encabezado("ADMIN")
+    assert cliente.get("/donantes", headers=admin).status_code == 200
+    # registrar, actualizar y donar son del personal de registro (CU-01, CU-03, CU-04)
+    assert cliente.post("/donantes", json={}, headers=admin).status_code == 403
+    assert cliente.put("/donantes/1", json={"telefono": "6000-0000"}, headers=admin).status_code == 403
+    assert cliente.post("/donantes/1/donaciones", json={"numero_constancia": "C-1"},
+                        headers=admin).status_code == 403

@@ -1,3 +1,4 @@
+// pantalla de alertas (CU-11)
 const MSG_ALERTAS = "msg-alertas";
 
 let vistaAlertas = "abiertas";
@@ -92,6 +93,7 @@ function tarjetaAlerta(a) {
     </article>`;
 }
 
+// numero que sale junto a Alertas en el menu
 async function contarAlertasActivas() {
   const alertas = await intentarApi("GET", "/alertas?limit=1000");
   const contador = document.getElementById("contador-alertas");
@@ -111,6 +113,7 @@ async function atenderAlerta(id) {
   }
 }
 
+// prueba manual de lo que el inventario hace solo (CU-10)
 async function evaluarExistencias(evento) {
   evento.preventDefault();
   const datos = leerFormulario(evento.target);

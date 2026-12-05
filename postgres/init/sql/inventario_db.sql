@@ -1,3 +1,4 @@
+-- una fila por tipo; el minimo empieza en 10 (RN-15)
 CREATE TABLE existencia (
     tipo_sanguineo      VARCHAR(3)   PRIMARY KEY,
     cantidad_disponible INT          NOT NULL DEFAULT 0,
@@ -6,6 +7,7 @@ CREATE TABLE existencia (
 
     CONSTRAINT chk_existencia_tipo     CHECK (tipo_sanguineo IN
                                        ('A+','A-','B+','B-','AB+','AB-','O+','O-')),
+    -- RN-14
     CONSTRAINT chk_existencia_cantidad CHECK (cantidad_disponible >= 0),
     CONSTRAINT chk_existencia_minimo   CHECK (nivel_minimo >= 0)
 );
@@ -13,6 +15,7 @@ CREATE TABLE existencia (
 INSERT INTO existencia (tipo_sanguineo) VALUES
     ('A+'), ('A-'), ('B+'), ('B-'), ('AB+'), ('AB-'), ('O+'), ('O-');
 
+-- historial de entradas y salidas (RF-11)
 CREATE TABLE movimiento (
     id_movimiento       SERIAL       PRIMARY KEY,
     tipo_sanguineo      VARCHAR(3)   NOT NULL,
@@ -20,6 +23,7 @@ CREATE TABLE movimiento (
     motivo              VARCHAR(15)  NOT NULL,
     cantidad            INT          NOT NULL,
     cantidad_resultante INT          NOT NULL,
+    -- id de la donacion o de la solicitud que lo origino
     referencia_origen   INT,
     fecha_movimiento    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -33,10 +37,12 @@ CREATE TABLE movimiento (
 
 CREATE INDEX idx_movimiento_tipo_fecha ON movimiento (tipo_sanguineo, fecha_movimiento DESC);
 
+-- una misma donacion o solicitud no puede sumar o descontar dos veces
 CREATE UNIQUE INDEX uq_movimiento_operacion
     ON movimiento (tipo_movimiento, motivo, referencia_origen, tipo_sanguineo)
     WHERE referencia_origen IS NOT NULL;
 
+-- avisos para el servicio de alertas; si no responde se reenvian despues (RNF-07)
 CREATE TABLE aviso_pendiente (
     id_aviso        SERIAL       PRIMARY KEY,
     tipo_sanguineo  VARCHAR(3)   NOT NULL,
@@ -48,6 +54,7 @@ CREATE TABLE aviso_pendiente (
     CONSTRAINT uq_aviso_tipo UNIQUE (tipo_sanguineo)
 );
 
+-- un aviso por tipo al crear la base, para que salgan las alertas iniciales
 INSERT INTO aviso_pendiente (tipo_sanguineo)
     SELECT tipo_sanguineo FROM existencia;
 

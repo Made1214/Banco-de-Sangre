@@ -1,3 +1,5 @@
+# Lo que recibe y devuelve la API. Pydantic valida los datos antes de llegar a la ruta.
+
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -8,6 +10,7 @@ TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
 
 
+# lo que envia el inventario despues de cada movimiento o cambio de minimo
 class EvaluacionCreate(BaseModel):
     tipo_sanguineo: TipoSanguineo
     cantidad_disponible: int = Field(ge=0)
@@ -31,6 +34,7 @@ class Alerta(BaseModel):
     observacion: str | None
 
 
+# respuesta de /evaluar: que se hizo con la alerta
 class ResultadoEvaluacion(BaseModel):
     accion: Literal["creada", "actualizada", "resuelta", "sin_cambios"]
     alerta: Alerta | None

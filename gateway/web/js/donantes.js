@@ -1,3 +1,4 @@
+// pantalla de donantes (CU-01 a CU-04)
 const MSG_DONANTES = "msg-donantes";
 
 let donanteActual = null;
@@ -100,6 +101,7 @@ async function descargarDonantesCsv() {
       lineas.push(COLUMNAS_CSV.map(columna => campoCsv(d[columna])).join(","));
     });
 
+    // el caracter del inicio (BOM) es para que Excel lea bien las tildes
     const archivo = new Blob(["﻿" + lineas.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const enlace = document.createElement("a");
     enlace.href = URL.createObjectURL(archivo);
@@ -195,6 +197,7 @@ async function cargarHistorial() {
 async function actualizarDonante(evento) {
   evento.preventDefault();
   const datos = leerFormulario(evento.target);
+  // se envian solo los campos que cambiaron
   const cambios = {};
   for (const campo in datos) {
     if (datos[campo] !== donanteActual[campo]) {

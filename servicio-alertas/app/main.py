@@ -1,3 +1,9 @@
+# Servicio de alertas (puerto 8004, base alertas_db)
+# Recibe del inventario la cantidad y el minimo de un tipo y decide si crea,
+# actualiza o cierra la alerta (RF-19 a RF-22). No llama a ningun otro servicio.
+# El codigo esta separado por capas: routers/ tiene las rutas, schemas/ valida
+# los datos que entran y salen, y models/ describe las tablas de la base.
+
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,6 +16,7 @@ from fastapi.responses import JSONResponse
 from app.database import database
 from app.routers import alertas, salud
 
+# logs en consola y en logs/app.log
 Path("logs").mkdir(exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
@@ -29,6 +36,7 @@ async def lifespan(app: FastAPI):
         await database.disconnect()
 
 
+# docs con el prefijo del servicio para abrirlas desde el gateway (RNF-10)
 app = FastAPI(
     title="Servicio de alertas",
     description="Alertas de existencias bajas: generación, seguimiento y cierre",
@@ -40,6 +48,7 @@ app = FastAPI(
 )
 
 
+# error de postgres: se guarda en el log y al cliente no se le muestran detalles
 @app.exception_handler(PostgresError)
 async def database_error_handler(request: Request, exc: PostgresError):
     logger.error("Error en PostgreSQL: %s", type(exc).__name__)
@@ -49,6 +58,7 @@ async def database_error_handler(request: Request, exc: PostgresError):
     )
 
 
+# si postgres esta apagado se responde 503 en vez de un error 500
 @app.exception_handler(OSError)
 async def database_unavailable_handler(request: Request, exc: OSError):
     logger.error("No se pudo conectar a la base de datos: %s", exc)
@@ -58,6 +68,7 @@ async def database_unavailable_handler(request: Request, exc: OSError):
     )
 
 
+# pydantic da los errores en ingles; aqui se pasan a mensajes en español (RNF-10)
 EJEMPLOS = {"tipo_sanguineo": "O+"}
 
 

@@ -8,7 +8,7 @@ router = APIRouter(prefix="/inventario", tags=["salud"])
 @router.get(
     "/salud",
     summary="Estado del servicio",
-    description="Verificación técnica, no corresponde a un caso de uso. La web de apoyo la usa para mostrar si el servicio responde.",
+    description="Indica si el servicio y su base de datos están funcionando.",
 )
 async def verificar_salud():
     base_actual = await database.fetch_val("SELECT current_database()")

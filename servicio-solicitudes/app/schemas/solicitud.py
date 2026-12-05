@@ -1,3 +1,5 @@
+# Lo que recibe y devuelve la API. Pydantic valida los datos antes de llegar a la ruta.
+
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -12,6 +14,7 @@ EstadoSolicitud = Literal["Pendiente", "Aprobada", "Rechazada", "Cancelada"]
 Texto120 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=120)]
 
 
+# RF-13: datos de la solicitud; la prioridad es Normal si no se indica
 class SolicitudCreate(BaseModel):
     nombre_receptor: Texto120
     tipo_sanguineo_receptor: TipoSanguineo

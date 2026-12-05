@@ -2,6 +2,7 @@ from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Table
 
 from app.database import metadata
 
+# mismas tablas que en postgres/init/sql/inventario_db.sql
 existencias = Table(
     "existencia",
     metadata,

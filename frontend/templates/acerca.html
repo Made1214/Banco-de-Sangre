@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "macros.html" import icono, pildora %}
+{% block title %}Acerca y API{% endblock %}
+{% block content %}
+<header class="cabecera">
+  <div>
+    <span class="cabecera-sobre">Sistema</span>
+    <h1>Acerca del sistema</h1>
+    <p>Sistema de Gestión de un Banco de Sangre · Universidad Tecnológica de Panamá, Facultad de Ingeniería de Sistemas Computacionales.</p>
+  </div>
+  <div class="acciones">
+    <a href="{{ url_for('acerca') }}" class="boton secundario">{{ icono("refrescar") }} Volver a revisar</a>
+  </div>
+</header>
+
+<div class="dos-paneles ancho-igual">
+  <section class="tarjeta">
+    <h2>Integrantes</h2>
+    <ul class="integrantes">
+      <li><span class="avatar chico">FB</span> Fernando Barrios</li>
+      <li><span class="avatar chico">MA</span> Madelaine Arosemena</li>
+    </ul>
+    <p class="nota">Lenguajes de Programación · Proyecto final.</p>
+  </section>
+  <section class="tarjeta">
+    <h2>Arquitectura</h2>
+    <ul class="pasos">
+      <li><b>Navegador</b><span>Formularios HTML</span></li>
+      <li><b>Frontend Flask</b><span>Guarda el token y llama a la API con httpx</span></li>
+      <li><b>API Gateway · Nginx</b><span>Único puerto abierto (80)</span></li>
+      <li><b>5 microservicios FastAPI</b><span>Cada uno con su base en PostgreSQL</span></li>
+    </ul>
+  </section>
+</div>
+
+<section class="tarjeta">
+  <div class="tarjeta-cabecera">
+    <h2>Microservicios</h2>
+    {% set activos = estado.values() | select | list | length %}
+    <span class="pildora {{ 'ok' if activos == estado | length else 'aviso' }}">{{ activos }} de {{ estado | length }} activos</span>
+  </div>
+  <div class="servicios">
+    {% for nombre, puerto, texto in [("donantes", 8001, "Donantes y donaciones"), ("inventario", 8002, "Existencias y movimientos"), ("solicitudes", 8003, "Compatibilidad y asignación"), ("alertas", 8004, "Existencias bajas"), ("usuarios", 8005, "Login y token JWT")] %}
+    <div class="servicio {{ 'caido' if not estado[nombre] }}">
+      <div class="servicio-cabeza">
+        <span class="indicador-icono {{ 'verde' if estado[nombre] else 'ambar' }}">{{ icono("servidor") }}</span>
+        {{ pildora("Activo" if estado[nombre] else "No disponible", "ok" if estado[nombre] else "aviso") }}
+      </div>
+      <h3>{{ nombre | capitalize }}</h3>
+      <span class="nota">{{ texto }}</span>
+      <span class="mono debil">/{{ nombre }} · puerto interno {{ puerto }}</span>
+      <a href="/{{ nombre }}/docs" class="enlace">Documentación (Swagger) {{ icono("flecha") }}</a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

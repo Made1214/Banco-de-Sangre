@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% from "macros.html" import icono, pildora, gota, barra, vacio, caido, chip_tipo %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+{% set roles = user.roles %}
+<header class="cabecera">
+  <div>
+    <span class="cabecera-sobre">Resumen del banco</span>
+    <h1>Hola, {{ NOMBRE_ROL.get(roles[0], user.username) | lower | capitalize }}</h1>
+    <p>Esto es lo que necesita ver hoy según su rol.</p>
+  </div>
+  <div class="acciones">
+    {% if "REGISTRO" in roles %}
+      <a href="{{ url_for('donantes', nuevo=1) }}" class="boton">{{ icono("mas") }} Registrar donante</a>
+    {% endif %}
+    {% if "SOLICITANTE" in roles %}
+      <a href="{{ url_for('solicitudes', nueva=1) }}" class="boton">{{ icono("mas") }} Nueva solicitud</a>
+    {% endif %}
+    {% if "ADMIN" in roles %}
+      <a href="{{ url_for('alertas') }}" class="boton">{{ icono("alertas") }} Revisar alertas</a>
+    {% endif %}
+  </div>
+</header>
+
+{# indicadores: solo los del rol #}
+<section class="indicadores">
+  {% if "REGISTRO" in roles %}
+    <div class="indicador">
+      <span class="indicador-icono rojo">{{ icono("donantes") }}</span>
+      <div>
+        <span class="indicador-titulo">Donantes activos</span>
+        {% if donantes is not none %}
+          <span class="indicador-valor">{{ donantes | selectattr("estado", "equalto", "Activo") | list | length }}</span>
+          <span class="indicador-sub">{{ donantes | length }} registrados en total</span>
+        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">Servicio no disponible</span>{% endif %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if roles | select("in", ["REGISTRO", "ADMIN"]) | list %}
+    <div class="indicador">
+      <span class="indicador-icono verde">{{ icono("gota") }}</span>
+      <div>
+        <span class="indicador-titulo">Unidades disponibles</span>
+        {% if existencias is not none %}
+          {% set ns = namespace(bajos=0) %}
+          {% for e in existencias if e.cantidad_disponible < e.nivel_minimo %}{% set ns.bajos = ns.bajos + 1 %}{% endfor %}
+          <span class="indicador-valor">{{ existencias | sum(attribute="cantidad_disponible") }}</span>
+          <span class="indicador-sub">
+            {% if ns.bajos %}{{ ns.bajos }} de {{ existencias | length }} tipos bajo el mínimo{% else %}Todos los tipos sobre el mínimo{% endif %}
+          </span>
+        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">Servicio no disponible</span>{% endif %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if "ADMIN" in roles %}
+    <div class="indicador">
+      <span class="indicador-icono ambar">{{ icono("alertas") }}</span>
+      <div>
+        <span class="indicador-titulo">Alertas sin atender</span>
+        {% if alertas is not none %}
+          {% set activas = alertas | selectattr("estado", "equalto", "Activa") | list %}
+          <span class="indicador-valor {{ 'critico' if activas }}">{{ activas | length }}</span>
+          <span class="indicador-sub">{{ (alertas | length) - (activas | length) }} atendidas, esperando reposición</span>
+        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">Servicio no disponible</span>{% endif %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if "SOLICITANTE" in roles %}
+    {% for estado, nombre_icono, color in [("Aprobada", "check", "verde"), ("Rechazada", "cerrar", "rojo"), ("Pendiente", "reloj", "ambar")] %}
+    <div class="indicador">
+      <span class="indicador-icono {{ color }}">{{ icono(nombre_icono) }}</span>
+      <div>
+        <span class="indicador-titulo">{{ estado }}s hoy</span>
+        {% if solicitudes_hoy is not none %}
+          <span class="indicador-valor">{{ solicitudes_hoy | selectattr("estado", "equalto", estado) | list | length }}</span>
+          <span class="indicador-sub">de {{ solicitudes_hoy | length }} solicitudes de hoy</span>
+        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">Servicio no disponible</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  {% endif %}
+</section>
+
+{% if roles | select("in", ["REGISTRO", "ADMIN"]) | list %}
+<section class="tarjeta">
+  <div class="tarjeta-cabecera">
+    <div>
+      <h2>Existencias por tipo sanguíneo</h2>
+      <p class="nota">La línea vertical marca el nivel mínimo de cada tipo.</p>
+    </div>
+    <div class="leyenda">
+      <span><i class="normal"></i>Normal</span>
+      <span><i class="bajo"></i>Bajo el mínimo</span>
+      <span><i class="vacio"></i>Sin unidades</span>
+      <a href="{{ url_for('inventario') }}" class="enlace">Ver inventario {{ icono("flecha") }}</a>
+    </div>
+  </div>
+  {% if existencias is none %}
+    {{ caido("inventario") }}
+  {% else %}
+  <div class="tipos">
+    {% for e in existencias %}
+      {% set s = situacion(e.cantidad_disponible, e.nivel_minimo) %}
+      <div class="tipo {{ s }}">
+        <div class="tipo-fila">
+          {{ gota(e.tipo_sanguineo) }}
+          <span class="tipo-estado {{ s }}">{{ {"normal": "Normal", "bajo": "Bajo", "vacio": "Sin unidades"}[s] }}</span>
+        </div>
+        <div class="tipo-cantidad"><b>{{ e.cantidad_disponible }}</b> unid. <span>· mín. {{ e.nivel_minimo }}</span></div>
+        {{ barra(e.cantidad_disponible, e.nivel_minimo) }}
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if "ADMIN" in roles %}
+<section class="tarjeta">
+  <div class="tarjeta-cabecera">
+    <h2>Alertas abiertas</h2>
+    <a href="{{ url_for('alertas') }}" class="enlace">Ver todas {{ icono("flecha") }}</a>
+  </div>
+  {% if alertas is none %}
+    {{ caido("alertas") }}
+  {% elif not alertas %}
+    {{ vacio("Sin alertas abiertas", "Todas las existencias están sobre su nivel mínimo.", "check") }}
+  {% else %}
+    <div class="lista">
+      {% for a in (alertas | selectattr("estado", "equalto", "Activa") | list) + (alertas | rejectattr("estado", "equalto", "Activa") | list) %}
+      {% if loop.index <= 5 %}
+      <div class="lista-fila">
+        {{ gota(a.tipo_sanguineo, "chica") }}
+        <div class="lista-texto">
+          <b>{{ a.cantidad_detectada }} de {{ a.nivel_minimo }} unidades</b>
+          <span>Generada {{ a.fecha_generacion | fecha }}</span>
+        </div>
+        {{ pildora(a.estado) }}
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if "SOLICITANTE" in roles %}
+<section class="tarjeta">
+  <div class="tarjeta-cabecera">
+    <h2>Solicitudes recientes</h2>
+    <a href="{{ url_for('solicitudes') }}" class="enlace">Ver todas {{ icono("flecha") }}</a>
+  </div>
+  {% if recientes is none %}
+    {{ caido("solicitudes") }}
+  {% elif not recientes %}
+    {{ vacio("Sin solicitudes", "Todavía no se ha registrado ninguna solicitud.", "solicitudes") }}
+  {% else %}
+    <div class="lista">
+      {% for s in recientes %}
+      <a class="lista-fila clic" href="{{ url_for('solicitud', id=s.id_solicitud) }}">
+        {{ gota(s.tipo_sanguineo_receptor, "chica") }}
+        <div class="lista-texto">
+          <b>{{ s.nombre_receptor }} · {{ s.cantidad_unidades }} unid.</b>
+          <span>{{ s.solicitante }} · {{ s.fecha_solicitud | fecha }}</span>
+        </div>
+        {% if s.prioridad == "Urgente" %}{{ pildora("Urgente") }}{% endif %}
+        {{ pildora(s.estado) }}
+      </a>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

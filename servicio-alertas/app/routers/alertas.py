@@ -86,7 +86,12 @@ async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
     return {"accion": "sin_cambios", "alerta": None}
 
 
-@router.post("/evaluar", response_model=ResultadoEvaluacion)
+@router.post(
+    "/evaluar",
+    response_model=ResultadoEvaluacion,
+    summary="Evaluar existencias",
+    description="**Actor:** Sistema: la llama el inventario automáticamente<br>**Caso de uso:** CU-10 · **Requerimiento:** RF-19, RF-22",
+)
 async def evaluar_existencias(datos: EvaluacionCreate):
     try:
         return await aplicar_evaluacion(datos)
@@ -98,7 +103,12 @@ async def evaluar_existencias(datos: EvaluacionCreate):
 
 
 # RF-20: consultar alertas
-@router.get("", response_model=list[Alerta])
+@router.get(
+    "",
+    response_model=list[Alerta],
+    summary="Consultar alertas",
+    description="**Actor:** Administrador<br>**Caso de uso:** CU-11 · **Requerimiento:** RF-20",
+)
 async def listar_alertas(
     solo_abiertas: bool = Query(True, description="true: abiertas (Activa/Atendida). false: historial completo"),
     tipo_sanguineo: TipoSanguineo | None = Query(None, description="Ej. O+ (en la URL: O%2B)"),
@@ -116,7 +126,12 @@ async def listar_alertas(
 
 
 # RF-21: atender alerta
-@router.patch("/{id}/atender", response_model=Alerta)
+@router.patch(
+    "/{id}/atender",
+    response_model=Alerta,
+    summary="Atender alerta",
+    description="**Actor:** Administrador<br>**Caso de uso:** CU-11 · **Requerimiento:** RF-21",
+)
 async def atender_alerta(id: IdAlerta, datos: AtencionCreate):
     alerta = await database.fetch_one(alertas.select().where(alertas.c.id_alerta == id))
     if alerta is None:

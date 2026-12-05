@@ -38,14 +38,25 @@ async def movimientos_registrados(tipo_movimiento: str, motivo: str, referencia:
 
 # RF-07 / RF-10: consultar existencias
 
-@router.get("", response_model=list[Existencia])
+@router.get(
+    "",
+    response_model=list[Existencia],
+    summary="Consultar existencias",
+    description="**Actor:** Personal de registro y administrador<br>**Caso de uso:** CU-05 · **Requerimiento:** RF-07, RF-10<br>También la usa el servicio de solicitudes al evaluar una solicitud (CU-08).",
+)
 async def consultar_existencias():
     query = existencias.select().order_by(existencias.c.tipo_sanguineo)
     return await database.fetch_all(query)
 
 
 # RF-08: registrar entrada
-@router.post("/entradas", response_model=Movimiento, status_code=201)
+@router.post(
+    "/entradas",
+    response_model=Movimiento,
+    status_code=201,
+    summary="Registrar entrada",
+    description="**Actor:** Sistema: la llama el servicio de donantes<br>**Caso de uso:** CU-04 · **Requerimiento:** RF-08",
+)
 async def registrar_entrada(datos: EntradaCreate, tareas: BackgroundTasks):
     previos = await movimientos_registrados("Entrada", datos.motivo, datos.referencia_origen)
     if previos:
@@ -89,7 +100,13 @@ async def guardar_entrada(datos: EntradaCreate):
 
 
 # RF-09: registrar salida (uno o varios tipos)
-@router.post("/salidas", response_model=list[Movimiento], status_code=201)
+@router.post(
+    "/salidas",
+    response_model=list[Movimiento],
+    status_code=201,
+    summary="Registrar salida",
+    description="**Actor:** Personal de registro (descarte) y servicio de solicitudes<br>**Caso de uso:** CU-06 y CU-08 · **Requerimiento:** RF-09",
+)
 async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
     previos = await movimientos_registrados("Salida", datos.motivo, datos.referencia_origen)
     if previos:
@@ -153,7 +170,12 @@ async def guardar_salida(datos: SalidaCreate):
 
 
 # RF-11: historial de movimientos
-@router.get("/movimientos", response_model=list[Movimiento])
+@router.get(
+    "/movimientos",
+    response_model=list[Movimiento],
+    summary="Historial de movimientos",
+    description="**Actor:** Personal de registro y administrador<br>**Caso de uso:** CU-05 · **Requerimiento:** RF-11",
+)
 async def listar_movimientos(
     tipo_sanguineo: TipoSanguineo | None = Query(None, description="Ej. O+ (en la URL: O%2B)"),
     motivo: Motivo | None = Query(None),
@@ -184,7 +206,12 @@ async def listar_movimientos(
 
 
 # RF-12: configurar nivel mínimo
-@router.put("/{tipo}/nivel-minimo", response_model=Existencia)
+@router.put(
+    "/{tipo}/nivel-minimo",
+    response_model=Existencia,
+    summary="Configurar nivel mínimo",
+    description="**Actor:** Administrador<br>**Caso de uso:** CU-07 · **Requerimiento:** RF-12",
+)
 async def cambiar_nivel_minimo(
     tipo: Annotated[TipoSanguineo, Path(description="Tipo sanguíneo, ej. O+ (en la URL: O%2B)")],
     datos: NivelMinimoUpdate,

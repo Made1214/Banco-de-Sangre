@@ -120,7 +120,13 @@ async def evaluar_solicitud(solicitud) -> None:
 
 
 # RF-13 a RF-16: registrar y evaluar solicitud
-@router.post("", response_model=Solicitud, status_code=201)
+@router.post(
+    "",
+    response_model=Solicitud,
+    status_code=201,
+    summary="Registrar solicitud de sangre",
+    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-08 · **Requerimiento:** RF-13 a RF-16",
+)
 async def registrar_solicitud(datos: SolicitudCreate):
     # 2. Se guarda primero como Pendiente
     solicitud = await database.fetch_one(
@@ -132,7 +138,12 @@ async def registrar_solicitud(datos: SolicitudCreate):
 
 
 # RF-17: listar y filtrar solicitudes
-@router.get("", response_model=list[Solicitud])
+@router.get(
+    "",
+    response_model=list[Solicitud],
+    summary="Listar solicitudes",
+    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-09 · **Requerimiento:** RF-17",
+)
 async def listar_solicitudes(
     estado: EstadoSolicitud | None = Query(None),
     prioridad: Prioridad | None = Query(None),
@@ -177,7 +188,12 @@ async def listar_solicitudes(
 
 
 # RF-17: consultar una solicitud
-@router.get("/{id}", response_model=Solicitud)
+@router.get(
+    "/{id}",
+    response_model=Solicitud,
+    summary="Consultar una solicitud",
+    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-09 · **Requerimiento:** RF-17",
+)
 async def consultar_solicitud(id: IdSolicitud):
     return await obtener_solicitud(id)
 
@@ -221,13 +237,23 @@ async def evaluar_pendiente(id: int) -> None:
         await evaluar_solicitud(solicitud)
 
 
-@router.post("/{id}/reevaluar", response_model=Solicitud)
+@router.post(
+    "/{id}/reevaluar",
+    response_model=Solicitud,
+    summary="Reevaluar solicitud pendiente",
+    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-09 · **Requerimiento:** RF-18",
+)
 async def reevaluar_solicitud(id: IdSolicitud):
     await evaluar_pendiente(id)
     return await obtener_solicitud(id)
 
 
-@router.patch("/{id}/cancelar", response_model=Solicitud)
+@router.patch(
+    "/{id}/cancelar",
+    response_model=Solicitud,
+    summary="Cancelar solicitud pendiente",
+    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-09 · **Requerimiento:** RF-18",
+)
 async def cancelar_solicitud(id: IdSolicitud):
     async with database.transaction():
         await bloquear_pendiente(id)

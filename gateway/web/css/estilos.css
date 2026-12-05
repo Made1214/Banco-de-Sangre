@@ -27,6 +27,7 @@
 
 /* Lo que tiene el atributo hidden no se ve, aunque su clase diga display: flex */
 [hidden] { display: none !important; }
+body[data-rol="admin"] #seccion-inventario .dos-paneles { grid-template-columns: minmax(0, 1fr); }
 
 body {
   margin: 0;
@@ -91,6 +92,15 @@ h1, h2, h3 { margin: 0; }
   padding: 1px 8px; border-radius: 999px;
 }
 .menu .contador:empty { display: none; }
+
+/* Vista por rol: filtro visual, no es control de acceso */
+.ver-como { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.ver-como .lateral-titulo { padding-bottom: 0; }
+.ver-como select { width: 100%; }
+.ver-como .nota { margin: 0; padding: 0 2px; font-size: 11px; }
+body[data-rol="registro"] [data-roles]:not([data-roles~="registro"]),
+body[data-rol="admin"] [data-roles]:not([data-roles~="admin"]),
+body[data-rol="solicitante"] [data-roles]:not([data-roles~="solicitante"]) { display: none !important; }
 
 .lateral-pie {
   margin-top: auto;

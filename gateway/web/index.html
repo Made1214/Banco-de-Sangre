@@ -31,24 +31,35 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
         Inicio
       </button>
-      <button id="boton-donantes" onclick="mostrarSeccion('donantes')">
+      <button id="boton-donantes" data-roles="registro" onclick="mostrarSeccion('donantes')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h6M20 8v6"/></svg>
         Donantes
       </button>
-      <button id="boton-inventario" onclick="mostrarSeccion('inventario')">
+      <button id="boton-inventario" data-roles="registro admin" onclick="mostrarSeccion('inventario')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg>
         Inventario
       </button>
-      <button id="boton-solicitudes" onclick="mostrarSeccion('solicitudes')">
+      <button id="boton-solicitudes" data-roles="solicitante" onclick="mostrarSeccion('solicitudes')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
         Solicitudes
       </button>
-      <button id="boton-alertas" onclick="mostrarSeccion('alertas')">
+      <button id="boton-alertas" data-roles="admin" onclick="mostrarSeccion('alertas')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>
         Alertas
         <span class="contador" id="contador-alertas" title="Alertas sin atender"></span>
       </button>
     </nav>
+
+    <div class="ver-como">
+      <label for="selector-rol" class="lateral-titulo">Ver como</label>
+      <select id="selector-rol" onchange="cambiarRol(this.value)">
+        <option value="todos">Todos los actores</option>
+        <option value="registro">Personal de registro</option>
+        <option value="admin">Administrador</option>
+        <option value="solicitante">Personal solicitante</option>
+      </select>
+      <p class="nota" id="nota-rol">Vista por rol según los casos de uso. No es inicio de sesión ni restringe el acceso a la API.</p>
+    </div>
 
     <div class="lateral-pie">
       <span class="lateral-titulo">Sistema</span>
@@ -117,7 +128,7 @@
     </div>
 
     <!-- Donantes -->
-    <div class="seccion" id="seccion-donantes">
+    <div class="seccion" id="seccion-donantes" data-roles="registro">
       <div class="cabecera">
         <div>
           <h1>Donantes</h1>
@@ -242,7 +253,7 @@
     </div>
 
     <!-- Inventario -->
-    <div class="seccion" id="seccion-inventario">
+    <div class="seccion" id="seccion-inventario" data-roles="registro admin">
       <div class="cabecera">
         <div>
           <h1>Inventario</h1>
@@ -282,7 +293,7 @@
           </div>
         </section>
 
-        <section class="tarjeta">
+        <section class="tarjeta" data-roles="registro">
           <h2>Registrar movimiento</h2>
           <div class="pestanas" role="tablist" aria-label="Tipo de movimiento">
             <button type="button" id="pestana-salida" class="activo" onclick="elegirMovimiento('salida')">Salida</button>
@@ -318,7 +329,7 @@
     </div>
 
     <!-- Solicitudes -->
-    <div class="seccion" id="seccion-solicitudes">
+    <div class="seccion" id="seccion-solicitudes" data-roles="solicitante">
       <div class="cabecera">
         <div>
           <h1>Solicitudes de sangre</h1>
@@ -403,7 +414,7 @@
     </div>
 
     <!-- Alertas -->
-    <div class="seccion" id="seccion-alertas">
+    <div class="seccion" id="seccion-alertas" data-roles="admin">
       <div class="cabecera">
         <div>
           <h1>Alertas de existencias</h1>

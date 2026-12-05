@@ -204,6 +204,26 @@ function mostrarSolicitudesInicio(solicitudes) {
 }
 
 
-// Al abrir la página: llenar los selects de tipos y mostrar Inicio
+// Vista por rol ("Ver como")
+// Muestra solo las secciones y acciones de cada actor según los casos de
+// uso (CU-01 a CU-11). Es un filtro visual: no hay inicio de sesión y la
+// API sigue respondiendo a cualquiera, igual que desde Swagger.
+const SECCION_POR_DEFECTO = { registro: "donantes", admin: "inventario", solicitante: "solicitudes" };
+
+function cambiarRol(rol) {
+  document.body.dataset.rol = rol;
+  localStorage.setItem("rol", rol);
+  // Si la sección abierta no le corresponde al rol, ir a la suya
+  const abierta = document.querySelector(".seccion.visible");
+  if (abierta && abierta.offsetParent === null) {
+    mostrarSeccion(SECCION_POR_DEFECTO[rol] || "inicio");
+  }
+}
+
+
+// Al abrir la página: llenar los selects de tipos, aplicar el rol guardado y mostrar Inicio
 llenarSelectsDeTipos();
+const rolGuardado = localStorage.getItem("rol") || "todos";
+document.getElementById("selector-rol").value = rolGuardado;
+document.body.dataset.rol = rolGuardado;
 mostrarSeccion("inicio");

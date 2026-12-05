@@ -1,14 +1,7 @@
 #!/bin/bash
-# Script de inicialización de PostgreSQL.
-# La imagen oficial de postgres ejecuta todo lo que esté en
-# /docker-entrypoint-initdb.d/ solo la primera vez, cuando el
-# volumen de datos está vacío.
-#
-# Crea una base de datos por microservicio (RNF-04) y un usuario
-# propio para cada una. Cada usuario solo puede conectarse a su
-# base, así ningún servicio puede leer ni escribir en la de otro.
-set -e   # Si un comando falla, el script se detiene
+set -e
 
+# una base y un usuario por cada microservicio
 crear_base() {
     local base=$1
     local usuario=$2
@@ -18,12 +11,9 @@ crear_base() {
     psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-EOSQL
         CREATE USER $usuario WITH PASSWORD '$clave';
         CREATE DATABASE $base OWNER $usuario;
-        -- Quitamos el permiso de conexión que PostgreSQL da a todos por defecto
         REVOKE ALL ON DATABASE $base FROM PUBLIC;
 EOSQL
 
-    # Si existe el archivo con las tablas del servicio (sql/<base>.sql),
-    # se ejecuta con el usuario del servicio para que él sea el dueño.
     local archivo="/docker-entrypoint-initdb.d/sql/$base.sql"
     if [ -f "$archivo" ]; then
         echo ">> Creando tablas de '$base'"

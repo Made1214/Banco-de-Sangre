@@ -1,8 +1,3 @@
-// Navegación entre secciones, tablero de Inicio y estado de los
-// microservicios. Se carga al final, cuando ya existen las funciones
-// de las demás secciones (donantes.js, inventario.js, ...).
-
-// Qué cargar cada vez que se abre una sección
 const CARGAR_SECCION = {
   inicio: cargarInicio,
   donantes: buscarDonantes,
@@ -12,7 +7,6 @@ const CARGAR_SECCION = {
   acerca: revisarServicios
 };
 
-// Muestra una sección, oculta las demás y marca su botón en el menú
 function mostrarSeccion(nombre) {
   document.querySelectorAll(".seccion").forEach(s => s.classList.remove("visible"));
   document.querySelectorAll(".menu button").forEach(b => b.classList.remove("activo"));
@@ -22,10 +16,6 @@ function mostrarSeccion(nombre) {
   CARGAR_SECCION[nombre]();
 }
 
-
-// Estado de los microservicios
-// Cada servicio tiene la ruta /<servicio>/salud. Si responde 200 está
-// activo; si el contenedor está detenido, el gateway devuelve 503.
 const SERVICIOS = ["donantes", "inventario", "solicitudes", "alertas"];
 
 async function revisarServicios() {
@@ -42,14 +32,12 @@ async function revisarServicios() {
     }
   }));
 
-  // Resumen en la barra lateral
   const activos = SERVICIOS.length - caidos.length;
   const color = caidos.length === 0 ? "verde" : "ambar";
   document.getElementById("estado-servicios").innerHTML =
     `<i class="punto ${color}"></i>`
     + activos + " de " + SERVICIOS.length + " servicios activos";
 
-  // Aviso en Inicio cuando algún servicio no responde
   const texto = caidos.length === 1
     ? "El servicio de " + caidos[0] + " no responde. Sus datos no se muestran mientras tanto."
     : "No responden los servicios de " + caidos.join(", ") + ". Sus datos no se muestran mientras tanto.";
@@ -57,10 +45,6 @@ async function revisarServicios() {
   mostrar("aviso-inicio", caidos.length > 0);
 }
 
-
-// Tablero de Inicio
-// Cada dato viene de un servicio distinto. Se usa intentarApi para que,
-// si un servicio está caído, el resto del tablero se vea igual.
 async function cargarInicio() {
   document.getElementById("fecha-hoy").textContent = "Resumen del banco · "
     + new Date().toLocaleDateString("es-PA", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -75,9 +59,9 @@ async function cargarInicio() {
   const [donantes, existencias, alertas, solicitudesHoy, recientes] = await Promise.all([
     intentarApi("GET", "/donantes?limit=1000"),
     intentarApi("GET", "/inventario"),
-    intentarApi("GET", "/alertas?limit=1000"),             // por defecto solo las abiertas
+    intentarApi("GET", "/alertas?limit=1000"),
     intentarApi("GET", "/solicitudes" + armarConsulta({ desde: hoy, hasta: hoy, limit: 1000 })),
-    intentarApi("GET", "/solicitudes?limit=5")              // la API las ordena de la más nueva a la más vieja
+    intentarApi("GET", "/solicitudes?limit=5")
   ]);
 
   mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy);
@@ -135,7 +119,6 @@ function mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy) {
   document.getElementById("indicadores").innerHTML = tarjetas.join("");
 }
 
-// Una tarjeta por tipo sanguíneo con su barra de nivel
 function mostrarTiposInicio(existencias) {
   const caja = document.getElementById("inicio-tipos");
   if (existencias === null) {
@@ -167,7 +150,6 @@ function mostrarAlertasInicio(alertas) {
     caja.innerHTML = bloqueSinDatos("Sin alertas abiertas", "Todas las existencias están sobre su nivel mínimo.");
     return;
   }
-  // Primero las que nadie ha atendido
   const ordenadas = alertas.filter(a => a.estado === "Activa").concat(alertas.filter(a => a.estado !== "Activa"));
   caja.innerHTML = ordenadas.slice(0, 5).map(a => `
     <div class="lista-fila">
@@ -203,25 +185,18 @@ function mostrarSolicitudesInicio(solicitudes) {
     </div>`).join("");
 }
 
-
-// Vista por rol ("Ver como")
-// Muestra solo las secciones y acciones de cada actor según los casos de
-// uso (CU-01 a CU-11). Es un filtro visual: no hay inicio de sesión y la
-// API sigue respondiendo a cualquiera, igual que desde Swagger.
 const SECCION_POR_DEFECTO = { registro: "donantes", admin: "inventario", solicitante: "solicitudes" };
 
+// solo cambia lo que se ve, no es un login
 function cambiarRol(rol) {
   document.body.dataset.rol = rol;
   localStorage.setItem("rol", rol);
-  // Si la sección abierta no le corresponde al rol, ir a la suya
   const abierta = document.querySelector(".seccion.visible");
   if (abierta && abierta.offsetParent === null) {
     mostrarSeccion(SECCION_POR_DEFECTO[rol] || "inicio");
   }
 }
 
-
-// Al abrir la página: llenar los selects de tipos, aplicar el rol guardado y mostrar Inicio
 llenarSelectsDeTipos();
 const rolGuardado = localStorage.getItem("rol") || "todos";
 document.getElementById("selector-rol").value = rolGuardado;

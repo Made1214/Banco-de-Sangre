@@ -1,20 +1,8 @@
-"""Reglas de negocio del servicio de solicitudes (Tarea 2, sección 4)."""
-
-
 def asignar_unidades(
     cantidad_pedida: int,
     tipos_compatibles: list[str],
     existencias: dict[str, int],
 ) -> list[tuple[str, int]] | None:
-    """Reparte las unidades pedidas entre los tipos compatibles.
-
-    Recorre los tipos en orden de preferencia (RN-09) y toma de cada uno lo que
-    haya hasta completar lo pedido. Si no alcanza, devuelve None porque no hay
-    aprobaciones parciales (RN-10).
-
-    Ejemplo: receptor A+ pide 5 y hay A+=2, A-=1, O+=0, O-=4
-    -> [("A+", 2), ("A-", 1), ("O-", 2)]
-    """
     asignacion = []
     faltan = cantidad_pedida
 

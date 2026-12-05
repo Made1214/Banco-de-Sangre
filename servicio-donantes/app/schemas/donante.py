@@ -1,21 +1,15 @@
-"""Esquemas Pydantic: validan los datos que entran y definen los que salen."""
-
 from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-# RN-01: solo los 8 tipos sanguíneos
 TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
-# asyncpg entrega las fechas en UTC; astimezone() las pasa a la zona del
-# contenedor (TZ=America/Panama) para que la respuesta salga en hora de Panamá
 FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
 
 Sexo = Literal["M", "F"]
 EstadoDonante = Literal["Activo", "Inactivo"]
 
-# Cédula panameña: provincia (1-13) o letras (PE, E, N) - tomo - asiento. Ej: 8-1004-668
 Cedula = Annotated[
     str,
     StringConstraints(strip_whitespace=True, to_upper=True,
@@ -32,13 +26,7 @@ Constancia = Annotated[str, StringConstraints(strip_whitespace=True, min_length=
 Observaciones = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
 
-# Donante
 class DonanteCreate(BaseModel):
-    """Datos para registrar un donante (RF-01).
-
-    Todos son obligatorios: el RF-02 pide comprobar que los datos estén
-    completos, incluidos los de contacto (teléfono, correo y dirección).
-    """
     cedula: Cedula
     nombre: Nombre
     apellido: Nombre
@@ -51,16 +39,14 @@ class DonanteCreate(BaseModel):
 
 
 class DonanteUpdate(BaseModel):
-    """Datos que se pueden modificar (RF-04). Todos son opcionales."""
     telefono: Telefono | None = None
     correo: Correo | None = None
     direccion: Direccion | None = None
     estado: EstadoDonante | None = None
-    tipo_sanguineo: TipoSanguineo | None = None   # solo si no tiene donaciones (RN-06)
+    tipo_sanguineo: TipoSanguineo | None = None
 
 
 class Donante(BaseModel):
-    """Lo que devuelve la API al consultar un donante."""
     model_config = ConfigDict(from_attributes=True)
     id_donante: int
     cedula: str
@@ -77,17 +63,13 @@ class Donante(BaseModel):
     fecha_actualizacion: FechaHora
 
 
-# Donación
 class DonacionCreate(BaseModel):
-    """Datos para registrar una donación (RF-05)."""
-    # Si no se envía la fecha, se usa la de hoy
     fecha_donacion: date = Field(default_factory=date.today)
-    numero_constancia: Constancia          # RN-18: obligatorio
+    numero_constancia: Constancia
     observaciones: Observaciones | None = None
 
 
 class Donacion(BaseModel):
-    """Lo que devuelve la API al consultar una donación."""
     model_config = ConfigDict(from_attributes=True)
     id_donacion: int
     id_donante: int

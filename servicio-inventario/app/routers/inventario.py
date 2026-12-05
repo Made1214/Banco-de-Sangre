@@ -1,5 +1,3 @@
-"""Rutas del servicio de inventario."""
-
 from datetime import date, timedelta
 from typing import Annotated
 
@@ -17,11 +15,6 @@ from app.schemas.inventario import (
 router = APIRouter(prefix="/inventario", tags=["inventario"])
 
 
-# Idempotencia: el motivo y la referencia de origen (id de la donación o de la solicitud)
-# identifican la operación. Si el otro servicio reintenta la misma petición
-# porque no recibió la respuesta, se devuelven los movimientos ya registrados
-# en lugar de sumar o descontar otra vez.
-
 async def movimientos_registrados(tipo_movimiento: str, motivo: str, referencia: int | None):
     if referencia is None:
         return []
@@ -36,8 +29,6 @@ async def movimientos_registrados(tipo_movimiento: str, motivo: str, referencia:
     )
 
 
-# RF-07 / RF-10: consultar existencias
-
 @router.get(
     "",
     response_model=list[Existencia],
@@ -49,7 +40,6 @@ async def consultar_existencias():
     return await database.fetch_all(query)
 
 
-# RF-08: registrar entrada
 @router.post(
     "/entradas",
     response_model=Movimiento,
@@ -58,24 +48,22 @@ async def consultar_existencias():
     description="**Actor:** Sistema: la llama el servicio de donantes<br>**Caso de uso:** CU-04 · **Requerimiento:** RF-08",
 )
 async def registrar_entrada(datos: EntradaCreate, tareas: BackgroundTasks):
+    # si ya se registro esta entrada se devuelve la misma
     previos = await movimientos_registrados("Entrada", datos.motivo, datos.referencia_origen)
     if previos:
-        return previos[0]       # petición repetida: no se suma otra vez
+        return previos[0]
 
     try:
         movimiento = await guardar_entrada(datos)
     except UniqueViolationError:
-        # Llegó la misma petición dos veces al mismo tiempo y la otra ganó
         previos = await movimientos_registrados("Entrada", datos.motivo, datos.referencia_origen)
         return previos[0]
 
-    # Ya guardado (COMMIT): se envía el aviso a alertas después de responder
     tareas.add_task(enviar_aviso_seguro, datos.tipo_sanguineo)
     return movimiento
 
 
 async def guardar_entrada(datos: EntradaCreate):
-    # Transacción: existencia, movimiento y aviso se guardan juntos, o nada (RNF-09)
     async with database.transaction():
         cantidad_resultante = await database.fetch_val(
             existencias.update()
@@ -99,7 +87,6 @@ async def guardar_entrada(datos: EntradaCreate):
     return movimiento
 
 
-# RF-09: registrar salida (uno o varios tipos)
 @router.post(
     "/salidas",
     response_model=list[Movimiento],
@@ -110,14 +97,13 @@ async def guardar_entrada(datos: EntradaCreate):
 async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
     previos = await movimientos_registrados("Salida", datos.motivo, datos.referencia_origen)
     if previos:
-        return previos          # petición repetida: no se descuenta otra vez
+        return previos
 
     try:
         registrados = await guardar_salida(datos)
     except UniqueViolationError:
         return await movimientos_registrados("Salida", datos.motivo, datos.referencia_origen)
 
-    # Se avisa a alertas una vez por cada tipo afectado, después de responder
     for tipo in dict.fromkeys(d.tipo_sanguineo for d in datos.detalles):
         tareas.add_task(enviar_aviso_seguro, tipo)
     return registrados
@@ -126,11 +112,8 @@ async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
 async def guardar_salida(datos: SalidaCreate):
     registrados = []
 
-    # Todo o nada: si un tipo no alcanza, se deshacen también los anteriores (ROLLBACK)
     async with database.transaction():
         for detalle in datos.detalles:
-            # Se descuenta solo si hay suficiente (RN-14). Si no alcanza, no se
-            # actualiza ninguna fila y la consulta devuelve None.
             cantidad_resultante = await database.fetch_val(
                 existencias.update()
                 .where(
@@ -169,7 +152,6 @@ async def guardar_salida(datos: SalidaCreate):
     return registrados
 
 
-# RF-11: historial de movimientos
 @router.get(
     "/movimientos",
     response_model=list[Movimiento],
@@ -198,14 +180,12 @@ async def listar_movimientos(
     if desde:
         query = query.where(movimientos.c.fecha_movimiento >= desde)
     if hasta:
-        # Se incluye todo el día "hasta": menor que el día siguiente
         query = query.where(movimientos.c.fecha_movimiento < hasta + timedelta(days=1))
 
     query = query.order_by(movimientos.c.fecha_movimiento.desc()).limit(limit).offset(offset)
     return await database.fetch_all(query)
 
 
-# RF-12: configurar nivel mínimo
 @router.put(
     "/{tipo}/nivel-minimo",
     response_model=Existencia,
@@ -225,6 +205,5 @@ async def cambiar_nivel_minimo(
             .returning(*existencias.c)
         )
         await anotar_aviso(tipo)
-    # CU-07: al cambiar el mínimo también se avisa a alertas
     tareas.add_task(enviar_aviso_seguro, tipo)
     return existencia

@@ -1,18 +1,6 @@
-// Sección Alertas -> servicio de alertas (/alertas)
-//   GET   /alertas?filtros          listar (abiertas o historial)
-//   PATCH /alertas/{id}/atender     marcar una alerta como atendida
-//   POST  /alertas/evaluar          evaluar existencias (normalmente lo
-//                                   llama el inventario; aquí, a mano)
-//
-// Estados: Activa (nadie la atendió), Atendida (ya se tomó una acción,
-// pero sigue abierta) y Resuelta (las existencias volvieron al mínimo
-// y la alerta se cerró sola, RN-17).
-
 const MSG_ALERTAS = "msg-alertas";
 
-// "abiertas" = Activa y Atendida; "historial" = todas, también las Resueltas
 let vistaAlertas = "abiertas";
-
 
 function elegirVistaAlertas(vista) {
   vistaAlertas = vista;
@@ -21,9 +9,6 @@ function elegirVistaAlertas(vista) {
   buscarAlertas();
 }
 
-
-// Listar alertas
-// Igual que en solicitudes: solo se muestra la respuesta de la última búsqueda
 let ultimaBusquedaAlertas = 0;
 
 async function buscarAlertas() {
@@ -46,7 +31,6 @@ async function buscarAlertas() {
       );
       return;
     }
-    // La API las ordena por fecha; aquí van primero las que nadie ha atendido
     const orden = { Activa: 0, Atendida: 1, Resuelta: 2 };
     alertas.sort((a, b) => orden[a.estado] - orden[b.estado]);
     caja.innerHTML = alertas.map(tarjetaAlerta).join("");
@@ -70,7 +54,6 @@ function tarjetaAlerta(a) {
   }
   const faltan = minimo - cantidad;
 
-  // Lo de abajo cambia según el estado
   let pie = "";
   if (a.estado === "Activa") {
     pie = `
@@ -109,8 +92,6 @@ function tarjetaAlerta(a) {
     </article>`;
 }
 
-
-// Contador de la barra lateral: alertas que nadie ha atendido
 async function contarAlertasActivas() {
   const alertas = await intentarApi("GET", "/alertas?limit=1000");
   const contador = document.getElementById("contador-alertas");
@@ -118,8 +99,6 @@ async function contarAlertasActivas() {
   contador.textContent = activas > 0 ? activas : "";
 }
 
-
-// Atender alerta
 async function atenderAlerta(id) {
   const observacion = document.getElementById("obs-" + id).value;
   try {
@@ -132,8 +111,6 @@ async function atenderAlerta(id) {
   }
 }
 
-
-// Evaluación manual
 async function evaluarExistencias(evento) {
   evento.preventDefault();
   const datos = leerFormulario(evento.target);

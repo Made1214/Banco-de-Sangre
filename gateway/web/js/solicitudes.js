@@ -1,19 +1,9 @@
-// Sección Solicitudes -> servicio de solicitudes (/solicitudes)
-//   POST  /solicitudes                  registrar (se evalúa al instante)
-//   GET   /solicitudes?filtros          listar
-//   GET   /solicitudes/{id}             ver detalle (unidades asignadas)
-//   POST  /solicitudes/{id}/reevaluar   volver a evaluar una Pendiente
-//   PATCH /solicitudes/{id}/cancelar    cancelar una Pendiente (RN-12)
-
 const MSG_SOLICITUDES = "msg-solicitudes";
 const ESTADOS_SOLICITUD = ["Pendiente", "Aprobada", "Rechazada", "Cancelada"];
 
-// Estado elegido en las pestañas ("" = todas) y solicitud abierta a la derecha
 let estadoSolicitudes = "";
 let solicitudActual = null;
 
-
-// Texto corto con el resultado de una solicitud
 function resumenSolicitud(s) {
   let texto = "Solicitud " + s.id_solicitud + ": " + s.estado + ".";
   if (s.motivo_rechazo) {
@@ -26,8 +16,6 @@ function resumenSolicitud(s) {
   return texto;
 }
 
-
-// Panel derecho: formulario nuevo, detalle o nada seleccionado
 function abrirNuevaSolicitud() {
   solicitudActual = null;
   mostrar("panel-nueva-solicitud", true);
@@ -43,8 +31,6 @@ function cerrarNuevaSolicitud() {
   mostrar("panel-solicitud", solicitudActual !== null);
 }
 
-
-// Registrar solicitud
 async function registrarSolicitud(evento) {
   evento.preventDefault();
   const datos = leerFormulario(evento.target);
@@ -61,8 +47,6 @@ async function registrarSolicitud(evento) {
   }
 }
 
-
-// Pestañas por estado
 function elegirEstadoSolicitudes(estado) {
   estadoSolicitudes = estado;
   document.querySelectorAll("#pestanas-solicitudes button").forEach(boton => {
@@ -71,8 +55,6 @@ function elegirEstadoSolicitudes(estado) {
   buscarSolicitudes();
 }
 
-
-// Cuántas solicitudes hay en cada estado (tarjetas de arriba)
 async function cargarResumenSolicitudes() {
   const caja = document.getElementById("resumen-solicitudes");
   const todas = await intentarApi("GET", "/solicitudes?limit=1000");
@@ -87,10 +69,6 @@ async function cargarResumenSolicitudes() {
     </div>`).join("");
 }
 
-
-// Listar solicitudes
-// Si se cambia de pestaña rápido, salen dos búsquedas a la vez. Cada
-// búsqueda lleva un número y solo se muestra la respuesta de la última.
 let ultimaBusquedaSolicitudes = 0;
 
 async function buscarSolicitudes(evento) {
@@ -106,7 +84,7 @@ async function buscarSolicitudes(evento) {
   try {
     const solicitudes = await llamarApi("GET", "/solicitudes" + armarConsulta(filtros));
     if (numero !== ultimaBusquedaSolicitudes) {
-      return;                              // llegó tarde: ya hay una búsqueda más nueva
+      return;
     }
     if (solicitudes.length === 0) {
       cuerpo.innerHTML = '<tr><td colspan="5" class="vacio">No hay solicitudes con esos filtros.</td></tr>';
@@ -142,8 +120,6 @@ function marcarFilaSolicitud() {
   });
 }
 
-
-// Detalle de una solicitud en el panel derecho
 async function verSolicitud(id) {
   try {
     mostrarSolicitud(await llamarApi("GET", "/solicitudes/" + id));
@@ -155,7 +131,6 @@ async function verSolicitud(id) {
 function mostrarSolicitud(s) {
   solicitudActual = s;
 
-  // Explicación según el estado, con los datos que devuelve la API
   let recuadro = "";
   if (s.estado === "Aprobada") {
     const asignado = s.detalles.map(d => d.cantidad_asignada + " de " + d.tipo_sanguineo_asignado).join(", ");
@@ -168,7 +143,6 @@ function mostrarSolicitud(s) {
     recuadro = `<div class="recuadro neutro">La solicitud fue cancelada.</div>`;
   }
 
-  // RN-12: solo las pendientes se pueden reevaluar o cancelar
   let botones = "";
   if (s.estado === "Pendiente") {
     botones = `
@@ -204,8 +178,6 @@ function mostrarSolicitud(s) {
   irAlPanel("panel-solicitud");
 }
 
-
-// Reevaluar / cancelar
 async function reevaluarSolicitud(id) {
   try {
     const s = await llamarApi("POST", "/solicitudes/" + id + "/reevaluar");

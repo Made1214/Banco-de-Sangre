@@ -1,25 +1,13 @@
-// Sección Donantes -> servicio de donantes (/donantes)
-//   POST /donantes                    registrar donante
-//   GET  /donantes?filtros            listar / buscar (y descargar CSV)
-//   GET  /donantes/{id}               ver un donante
-//   PUT  /donantes/{id}               actualizar datos
-//   POST /donantes/{id}/donaciones    registrar donación
-//   GET  /donantes/{id}/donaciones    historial de donaciones
-
 const MSG_DONANTES = "msg-donantes";
 
-// Donante que se está viendo en el panel de la derecha
 let donanteActual = null;
 
-// Columnas del archivo CSV que se descarga (mismo nombre que en la API)
 const COLUMNAS_CSV = [
   "id_donante", "cedula", "nombre", "apellido", "fecha_nacimiento", "sexo",
   "tipo_sanguineo", "telefono", "correo", "direccion", "estado",
   "fecha_registro", "fecha_actualizacion"
 ];
 
-
-// Panel derecho: formulario nuevo, detalle o nada seleccionado
 function abrirNuevoDonante() {
   donanteActual = null;
   mostrar("panel-nuevo-donante", true);
@@ -35,10 +23,8 @@ function cerrarNuevoDonante() {
   mostrar("panel-donante", donanteActual !== null);
 }
 
-
-// Registrar donante
 async function registrarDonante(evento) {
-  evento.preventDefault();                 // que el formulario no recargue la página
+  evento.preventDefault();
   const formulario = evento.target;
   try {
     const donante = await llamarApi("POST", "/donantes", leerFormulario(formulario));
@@ -52,12 +38,10 @@ async function registrarDonante(evento) {
   }
 }
 
-
-// Buscar / listar donantes
 function filtrosDonantes() {
   const formulario = document.getElementById("form-buscar-donantes");
   const filtros = leerFormulario(formulario);
-  filtros.limit = 1000;                    // máximo que permite la API
+  filtros.limit = 1000;
   return filtros;
 }
 
@@ -100,7 +84,6 @@ async function buscarDonantes(evento) {
   }
 }
 
-// Resalta en la tabla la fila del donante que se está viendo
 function marcarFilaDonante() {
   document.querySelectorAll("#tabla-donantes tr").forEach(fila => {
     const elegida = donanteActual !== null && Number(fila.dataset.id) === donanteActual.id_donante;
@@ -108,10 +91,6 @@ function marcarFilaDonante() {
   });
 }
 
-
-// Descargar donantes como archivo CSV
-// Se piden los donantes a la API (con los filtros de la búsqueda) y el
-// navegador arma el archivo .csv; se abre en Excel o en cualquier editor.
 async function descargarDonantesCsv() {
   try {
     const donantes = await llamarApi("GET", "/donantes" + armarConsulta(filtrosDonantes()));
@@ -121,7 +100,6 @@ async function descargarDonantesCsv() {
       lineas.push(COLUMNAS_CSV.map(columna => campoCsv(d[columna])).join(","));
     });
 
-    // "﻿" al inicio: le indica a Excel que el archivo es UTF-8 (tildes y ñ)
     const archivo = new Blob(["﻿" + lineas.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const enlace = document.createElement("a");
     enlace.href = URL.createObjectURL(archivo);
@@ -135,14 +113,11 @@ async function descargarDonantesCsv() {
   }
 }
 
-// Cada valor va entre comillas; una comilla interna se escribe doble ("")
 function campoCsv(valor) {
   const texto = valor === null || valor === undefined ? "" : String(valor);
   return '"' + texto.replace(/"/g, '""') + '"';
 }
 
-
-// Ver un donante y su historial
 async function verDonante(id) {
   try {
     donanteActual = await llamarApi("GET", "/donantes/" + id);
@@ -166,7 +141,6 @@ async function verDonante(id) {
         <div><dt>Actualizado</dt><dd>${formatearFechaHora(d.fecha_actualizacion)}</dd></div>
       </dl>`;
 
-    // El formulario de actualización se llena con los datos actuales
     const formulario = document.getElementById("form-actualizar-donante");
     formulario.telefono.value = d.telefono;
     formulario.correo.value = d.correo;
@@ -174,7 +148,6 @@ async function verDonante(id) {
     formulario.estado.value = d.estado;
     formulario.tipo_sanguineo.value = d.tipo_sanguineo;
 
-    // RN-05: un donante inactivo no puede donar
     const formDonacion = document.getElementById("form-donacion");
     formDonacion.fecha_donacion.value = fechaDeHoy();
     const inactivo = d.estado !== "Activo";
@@ -199,7 +172,6 @@ async function cargarHistorial() {
   const caja = document.getElementById("historial-donaciones");
   const donaciones = await llamarApi("GET", "/donantes/" + donanteActual.id_donante + "/donaciones");
 
-  // RN-06: el tipo sanguíneo solo se puede corregir si no tiene donaciones
   const selectTipo = document.getElementById("form-actualizar-donante").tipo_sanguineo;
   selectTipo.disabled = donaciones.length > 0;
   document.getElementById("nota-tipo").textContent = donaciones.length > 0
@@ -220,9 +192,6 @@ async function cargarHistorial() {
     </div>`).join("");
 }
 
-
-// Actualizar donante
-// Solo se envían los campos que cambiaron respecto a lo que devolvió la API
 async function actualizarDonante(evento) {
   evento.preventDefault();
   const datos = leerFormulario(evento.target);
@@ -246,9 +215,6 @@ async function actualizarDonante(evento) {
   }
 }
 
-
-// Registrar donación
-// El servicio de donantes avisa al inventario, que suma 1 unidad (RN-07)
 async function registrarDonacion(evento) {
   evento.preventDefault();
   try {

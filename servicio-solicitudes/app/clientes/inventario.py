@@ -1,9 +1,3 @@
-"""Comunicación con el servicio de inventario (HTTP REST + JSON, RNF-05).
-
-El servicio de solicitudes consulta las existencias y, si aprueba una
-solicitud, le pide al inventario que registre la salida.
-"""
-
 import logging
 
 import httpx
@@ -12,19 +6,18 @@ from decouple import config
 logger = logging.getLogger(__name__)
 
 INVENTARIO_URL = config("INVENTARIO_URL", default="http://inventario:8002")
-TIEMPO_MAXIMO = 5  # segundos
+TIEMPO_MAXIMO = 5
 
 
 class InventarioNoDisponible(Exception):
-    """El inventario no respondió o respondió con un error inesperado."""
+    pass
 
 
 class ExistenciasInsuficientes(Exception):
-    """El inventario rechazó la salida (409): las existencias cambiaron."""
+    pass
 
 
 async def obtener_existencias() -> dict[str, int]:
-    """Devuelve {tipo_sanguineo: cantidad_disponible} de los 8 tipos."""
     try:
         async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
             respuesta = await cliente.get(f"{INVENTARIO_URL}/inventario")
@@ -36,12 +29,6 @@ async def obtener_existencias() -> dict[str, int]:
 
 
 async def salidas_registradas(id_solicitud: int) -> list[dict]:
-    """Salidas que el inventario ya registró para esta solicitud (lista vacía si ninguna).
-
-    Sirve para el caso en que el inventario registró la salida pero su respuesta
-    no llegó: al reevaluar, la solicitud se aprueba con esas unidades en lugar de
-    descontar otra vez.
-    """
     try:
         async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
             respuesta = await cliente.get(
@@ -61,11 +48,6 @@ def _movimiento(m: dict) -> dict:
 
 
 async def registrar_salida(id_solicitud: int, asignacion: list[tuple[str, int]]) -> list[dict]:
-    """Registra la salida de todas las unidades asignadas (todo o nada).
-
-    Devuelve los movimientos creados: tipo_sanguineo, cantidad e id_movimiento.
-    El inventario no descuenta dos veces la misma solicitud (idempotencia).
-    """
     datos = {
         "motivo": "Solicitud",
         "referencia_origen": id_solicitud,

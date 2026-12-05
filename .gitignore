@@ -1,11 +1,8 @@
-# Variables de entorno con contraseñas (nunca se suben a Git)
 .env
 
-# Archivos generados por Python
 __pycache__/
 *.pyc
 .venv/
 venv/
 
-# Logs de los servicios
 logs/

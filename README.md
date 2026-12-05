@@ -14,6 +14,11 @@ El archivo `.env` es obligatorio y no se sube a Git. Si falta, Compose se detien
 mensaje "falta en el archivo .env". Si se cambian las contraseñas cuando la base ya existe,
 hay que recrearla con `docker compose down -v` (se borran los datos).
 
+Web del sistema: http://localhost/ (integrantes, estado de cada servicio y pantallas para
+usar todas las rutas de la API, incluida la descarga de donantes en CSV).
+Sus archivos están en `gateway/web/` (HTML, CSS y JavaScript sin librerías), una carpeta
+montada en el contenedor de Nginx.
+
 | Ruta en el gateway        | Servicio      | Puerto interno |
 |---------------------------|---------------|----------------|
 | http://localhost/donantes/docs    | donantes    | 8001 |

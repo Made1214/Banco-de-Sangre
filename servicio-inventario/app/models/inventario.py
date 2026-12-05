@@ -33,6 +33,8 @@ avisos_pendientes = Table(
     "aviso_pendiente",
     metadata,
     Column("id_aviso", Integer, primary_key=True),
-    Column("tipo_sanguineo", String(3), ForeignKey("existencia.tipo_sanguineo"), nullable=False),
+    Column("tipo_sanguineo", String(3), ForeignKey("existencia.tipo_sanguineo"),
+           nullable=False, unique=True),
+    Column("version", Integer, nullable=False),
     Column("fecha_aviso", DateTime(timezone=True)),
 )

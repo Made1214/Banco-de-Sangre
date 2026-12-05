@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 from typing import Annotated
 
+from asyncpg.exceptions import LockNotAvailableError
 from fastapi import APIRouter, HTTPException, Path, Query
 from sqlalchemy import func, select
 
@@ -51,16 +52,17 @@ async def rechazar(id: int, motivo: str) -> None:
     )
 
 
-async def aprobar(id: int, asignacion: list[tuple[str, int]], ids_movimiento: list[int]) -> None:
+async def aprobar(id: int, salidas: list[dict]) -> None:
+    """Guarda las unidades asignadas tal como las registró el inventario."""
     # Detalles y cambio de estado juntos: o se guarda todo o nada
     async with database.transaction():
-        for (tipo, cantidad), id_movimiento in zip(asignacion, ids_movimiento):
+        for salida in salidas:
             await database.execute(
                 detalles_solicitud.insert().values(
                     id_solicitud=id,
-                    tipo_sanguineo_asignado=tipo,
-                    cantidad_asignada=cantidad,
-                    id_movimiento=id_movimiento,
+                    tipo_sanguineo_asignado=salida["tipo_sanguineo"],
+                    cantidad_asignada=salida["cantidad"],
+                    id_movimiento=salida["id_movimiento"],
                 )
             )
         await database.execute(
@@ -75,6 +77,16 @@ async def evaluar_solicitud(solicitud) -> None:
     id = solicitud["id_solicitud"]
     cantidad = solicitud["cantidad_unidades"]
     compatibles = await tipos_compatibles(solicitud["tipo_sanguineo_receptor"])
+
+    # Si en un intento anterior el inventario registró la salida pero su respuesta
+    # no llegó, la solicitud se aprueba con esas unidades y no se descuenta otra vez.
+    try:
+        previas = await inventario.salidas_registradas(id)
+    except inventario.InventarioNoDisponible:
+        return                          # queda Pendiente (4a)
+    if previas:
+        await aprobar(id, previas)
+        return
 
     for _ in range(INTENTOS):
         # 4. Consultar existencias. Si el inventario no responde -> queda Pendiente (4a)
@@ -94,14 +106,14 @@ async def evaluar_solicitud(solicitud) -> None:
 
         # 6. Pedir al inventario que registre la salida (RN-11)
         try:
-            ids_movimiento = await inventario.registrar_salida(id, asignacion)
+            salidas = await inventario.registrar_salida(id, asignacion)
         except inventario.InventarioNoDisponible:
             return                      # queda Pendiente
         except inventario.ExistenciasInsuficientes:
             continue                    # las existencias cambiaron: se evalúa otra vez (6a)
 
         # 7. Aprobada, con las unidades asignadas por tipo
-        await aprobar(id, asignacion, ids_movimiento)
+        await aprobar(id, salidas)
         return
 
     await rechazar(id, "Las existencias cambiaron durante la evaluación y ya no alcanzan.")
@@ -115,7 +127,7 @@ async def registrar_solicitud(datos: SolicitudCreate):
         solicitudes.insert().values(**datos.model_dump()).returning(*solicitudes.c)
     )
     # 3 a 7. Se evalúa enseguida
-    await evaluar_solicitud(solicitud)
+    await evaluar_pendiente(solicitud["id_solicitud"])
     return await obtener_solicitud(solicitud["id_solicitud"])
 
 
@@ -171,9 +183,26 @@ async def consultar_solicitud(id: IdSolicitud):
 
 
 # RF-18: reevaluar o cancelar una solicitud pendiente
-async def buscar_pendiente(id: int):
-    """RN-12: solo las solicitudes Pendientes pueden reevaluarse o cancelarse."""
-    solicitud = await database.fetch_one(solicitudes.select().where(solicitudes.c.id_solicitud == id))
+
+async def bloquear_pendiente(id: int):
+    """Bloquea la solicitud y comprueba que siga Pendiente (RN-12).
+
+    Debe llamarse dentro de una transacción. El bloqueo (SELECT ... FOR UPDATE)
+    dura hasta que la transacción termina, así dos peticiones no pueden evaluar
+    o cancelar la misma solicitud al mismo tiempo (por ejemplo, con un doble clic).
+    Si ya está bloqueada, se responde 409 en lugar de esperar (NOWAIT).
+    """
+    try:
+        solicitud = await database.fetch_one(
+            solicitudes.select()
+            .where(solicitudes.c.id_solicitud == id)
+            .with_for_update(nowait=True)
+        )
+    except LockNotAvailableError:
+        raise HTTPException(
+            status_code=409,
+            detail="La solicitud se está procesando en este momento. Intente de nuevo en unos segundos.",
+        )
     if solicitud is None:
         raise HTTPException(status_code=404, detail="Solicitud no encontrada")
     if solicitud["estado"] != "Pendiente":
@@ -185,19 +214,26 @@ async def buscar_pendiente(id: int):
     return solicitud
 
 
+async def evaluar_pendiente(id: int) -> None:
+    """Evalúa la solicitud mientras la mantiene bloqueada."""
+    async with database.transaction():
+        solicitud = await bloquear_pendiente(id)
+        await evaluar_solicitud(solicitud)
+
+
 @router.post("/{id}/reevaluar", response_model=Solicitud)
 async def reevaluar_solicitud(id: IdSolicitud):
-    solicitud = await buscar_pendiente(id)
-    await evaluar_solicitud(solicitud)
+    await evaluar_pendiente(id)
     return await obtener_solicitud(id)
 
 
 @router.patch("/{id}/cancelar", response_model=Solicitud)
 async def cancelar_solicitud(id: IdSolicitud):
-    await buscar_pendiente(id)
-    await database.execute(
-        solicitudes.update()
-        .where(solicitudes.c.id_solicitud == id)
-        .values(estado="Cancelada", fecha_resolucion=func.now())
-    )
+    async with database.transaction():
+        await bloquear_pendiente(id)
+        await database.execute(
+            solicitudes.update()
+            .where(solicitudes.c.id_solicitud == id)
+            .values(estado="Cancelada", fecha_resolucion=func.now())
+        )
     return await obtener_solicitud(id)

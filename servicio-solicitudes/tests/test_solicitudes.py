@@ -162,3 +162,40 @@ def test_solo_pendientes_se_reevaluan_o_cancelan(cliente, inv):
     respuesta = cliente.patch(f"/solicitudes/{id}/cancelar")
     assert respuesta.status_code == 400
     assert "Aprobada" in respuesta.json()["detail"]
+
+
+# Respuesta perdida y concurrencia
+
+def test_respuesta_perdida_no_descuenta_dos_veces(cliente, inv):
+    inv.existencias["A-"] = 5
+    inv.respuesta_perdida = True            # el inventario descuenta, pero la respuesta no llega
+    datos = nueva_solicitud(cliente, "A-", 2).json()
+    assert datos["estado"] == "Pendiente"
+    assert inv.existencias["A-"] == 3
+
+    # Al reevaluar se encuentran las salidas ya registradas y se aprueba con ellas
+    datos = cliente.post(f"/solicitudes/{datos['id_solicitud']}/reevaluar").json()
+    assert datos["estado"] == "Aprobada"
+    assert [(d["tipo_sanguineo_asignado"], d["cantidad_asignada"]) for d in datos["detalles"]] == [("A-", 2)]
+    assert inv.existencias["A-"] == 3      # no se descontó otra vez
+
+
+def test_solicitud_bloqueada_responde_409(cliente, inv, monkeypatch):
+    from asyncpg.exceptions import LockNotAvailableError
+    from app.routers import solicitudes as rutas
+
+    inv.caido = True
+    id = nueva_solicitud(cliente).json()["id_solicitud"]
+
+    # Simula que otra petición tiene la solicitud bloqueada (SELECT ... FOR UPDATE NOWAIT)
+    original = rutas.database.fetch_one
+
+    async def fetch_bloqueado(query, *args, **kwargs):
+        if getattr(query, "_for_update_arg", None) is not None:
+            raise LockNotAvailableError("bloqueada")
+        return await original(query, *args, **kwargs)
+
+    monkeypatch.setattr(rutas.database, "fetch_one", fetch_bloqueado)
+    for respuesta in (cliente.post(f"/solicitudes/{id}/reevaluar"), cliente.patch(f"/solicitudes/{id}/cancelar")):
+        assert respuesta.status_code == 409
+        assert "procesando" in respuesta.json()["detail"]

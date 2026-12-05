@@ -3,10 +3,11 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 # RN-01: solo los 8 tipos sanguíneos
 TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+Motivo = Literal["Donacion", "Solicitud", "Descarte"]
 
 # asyncpg entrega las fechas en UTC; astimezone() las pasa a la zona del
 # contenedor (TZ=America/Panama) para que la respuesta salga en hora de Panamá
@@ -37,7 +38,8 @@ class EntradaCreate(BaseModel):
     tipo_sanguineo: TipoSanguineo
     cantidad: Literal[1] = 1
     motivo: Literal["Donacion"] = "Donacion"
-    referencia_origen: int | None = Field(default=None, description="ID de la donación")
+    referencia_origen: int | None = Field(default=None, ge=1, description="ID de la donación. "
+                                          "Si se repite, no se suma otra vez (idempotencia)")
 
 
 # Salidas
@@ -50,8 +52,17 @@ class DetalleSalida(BaseModel):
 class SalidaCreate(BaseModel):
     """Salida de uno o varios tipos (RF-09). Se guarda completa o no se guarda."""
     motivo: Literal["Solicitud", "Descarte"]
-    referencia_origen: int | None = Field(default=None, description="ID de la solicitud")
+    referencia_origen: int | None = Field(default=None, ge=1, description="ID de la solicitud. "
+                                          "Si se repite, no se descuenta otra vez (idempotencia)")
     detalles: list[DetalleSalida] = Field(min_length=1)
+
+    @field_validator("detalles")
+    @classmethod
+    def sin_tipos_repetidos(cls, detalles: list[DetalleSalida]) -> list[DetalleSalida]:
+        tipos = [d.tipo_sanguineo for d in detalles]
+        if len(tipos) != len(set(tipos)):
+            raise ValueError("Cada tipo sanguíneo debe aparecer una sola vez")
+        return detalles
 
 
 # Movimientos

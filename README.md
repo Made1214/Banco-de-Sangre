@@ -64,7 +64,8 @@ Las pruebas no dejan datos en la base: todo se deshace (ROLLBACK) al terminar.
 ## Importante: cambios en las tablas
 
 Los scripts de `postgres/init/` solo se ejecutan cuando el volumen de la base está vacío.
-Si se agregan o cambian tablas, hay que recrear la base (se pierden los datos):
+Si se agregan o cambian tablas, hay que recrear la base (se pierden los datos).
+Esto aplica al actualizar a esta versión (cambió `inventario_db.sql`):
 
 ```bash
 docker compose down -v

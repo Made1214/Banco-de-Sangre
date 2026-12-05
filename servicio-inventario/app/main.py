@@ -85,6 +85,8 @@ def traducir_error(error: dict) -> str:
     campo = error["loc"][-1]
     if tipo == "missing":
         return "Campo obligatorio."
+    if tipo == "value_error":   # mensajes propios de los validadores (ya en español)
+        return error["msg"].removeprefix("Value error, ") + "."
     if tipo == "string_pattern_mismatch":
         return f"Formato inválido. Ejemplo: {EJEMPLOS.get(campo, '')}".strip()
     if tipo == "literal_error":

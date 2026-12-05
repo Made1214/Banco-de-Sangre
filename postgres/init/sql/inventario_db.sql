@@ -41,15 +41,36 @@ CREATE TABLE movimiento (
 -- Para el historial filtrado por tipo y fecha (RF-11)
 CREATE INDEX idx_movimiento_tipo_fecha ON movimiento (tipo_sanguineo, fecha_movimiento DESC);
 
--- Aviso pendiente: avisos que no llegaron al servicio de alertas
+-- Idempotencia: una misma operación (motivo + referencia de origen) no se puede
+-- registrar dos veces para el mismo tipo. Si el servicio que llama reintenta la
+-- petición (por ejemplo, porque no recibió la respuesta), no se duplica el movimiento.
+CREATE UNIQUE INDEX uq_movimiento_operacion
+    ON movimiento (tipo_movimiento, motivo, referencia_origen, tipo_sanguineo)
+    WHERE referencia_origen IS NOT NULL;
+
+-- Aviso pendiente: avisos por enviar al servicio de alertas.
+-- Funciona como bandeja de salida (patrón outbox): cada movimiento anota aquí
+-- el aviso en su misma transacción y después se envía a alertas. Si alertas
+-- no responde, o el inventario se cae antes de enviarlo, el aviso no se pierde:
+-- la tarea en segundo plano lo reenvía.
 CREATE TABLE aviso_pendiente (
     id_aviso        SERIAL       PRIMARY KEY,
     tipo_sanguineo  VARCHAR(3)   NOT NULL,
+    -- Sube cada vez que otro movimiento del mismo tipo anota el aviso. Así, si
+    -- llega un movimiento mientras se envía el aviso anterior, no se borra el nuevo.
+    version         INT          NOT NULL DEFAULT 1,
     fecha_aviso     TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_aviso_existencia FOREIGN KEY (tipo_sanguineo)
-        REFERENCES existencia (tipo_sanguineo)
+        REFERENCES existencia (tipo_sanguineo),
+    CONSTRAINT uq_aviso_tipo UNIQUE (tipo_sanguineo)      -- basta un aviso por tipo
 );
+
+-- Evaluación inicial (RN-16): los 8 tipos empiezan con 0 unidades y mínimo 10,
+-- es decir, por debajo del mínimo. Se deja un aviso por tipo para que, al
+-- arrancar, el inventario los envíe y el servicio de alertas cree las alertas.
+INSERT INTO aviso_pendiente (tipo_sanguineo)
+    SELECT tipo_sanguineo FROM existencia;
 
 -- Trigger: actualiza la fecha de modificación
 CREATE FUNCTION fn_actualizar_fecha_modificacion() RETURNS trigger

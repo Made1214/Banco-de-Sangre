@@ -35,10 +35,36 @@ async def obtener_existencias() -> dict[str, int]:
         raise InventarioNoDisponible() from error
 
 
-async def registrar_salida(id_solicitud: int, asignacion: list[tuple[str, int]]) -> list[int]:
+async def salidas_registradas(id_solicitud: int) -> list[dict]:
+    """Salidas que el inventario ya registró para esta solicitud (lista vacía si ninguna).
+
+    Sirve para el caso en que el inventario registró la salida pero su respuesta
+    no llegó: al reevaluar, la solicitud se aprueba con esas unidades en lugar de
+    descontar otra vez.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
+            respuesta = await cliente.get(
+                f"{INVENTARIO_URL}/inventario/movimientos",
+                params={"motivo": "Solicitud", "referencia_origen": id_solicitud},
+            )
+            respuesta.raise_for_status()
+            return [_movimiento(m) for m in respuesta.json() if m["tipo_movimiento"] == "Salida"]
+    except (httpx.HTTPError, KeyError, ValueError, TypeError) as error:
+        logger.error("No se pudieron consultar las salidas de la solicitud %s: %s", id_solicitud, error)
+        raise InventarioNoDisponible() from error
+
+
+def _movimiento(m: dict) -> dict:
+    return {"tipo_sanguineo": m["tipo_sanguineo"], "cantidad": m["cantidad"],
+            "id_movimiento": m["id_movimiento"]}
+
+
+async def registrar_salida(id_solicitud: int, asignacion: list[tuple[str, int]]) -> list[dict]:
     """Registra la salida de todas las unidades asignadas (todo o nada).
 
-    Devuelve los id_movimiento en el mismo orden de la asignación.
+    Devuelve los movimientos creados: tipo_sanguineo, cantidad e id_movimiento.
+    El inventario no descuenta dos veces la misma solicitud (idempotencia).
     """
     datos = {
         "motivo": "Solicitud",
@@ -57,4 +83,7 @@ async def registrar_salida(id_solicitud: int, asignacion: list[tuple[str, int]])
     if respuesta.status_code != 201:
         logger.error("Respuesta inesperada del inventario: %s %s", respuesta.status_code, respuesta.text)
         raise InventarioNoDisponible()
-    return [movimiento["id_movimiento"] for movimiento in respuesta.json()]
+    try:
+        return [_movimiento(m) for m in respuesta.json()]
+    except (KeyError, ValueError, TypeError) as error:
+        raise InventarioNoDisponible() from error

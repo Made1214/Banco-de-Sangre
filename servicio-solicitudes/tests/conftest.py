@@ -26,6 +26,8 @@ class InventarioFalso:
         self.caido = False          # True: simula que no responde
         self.conflictos = 0         # cuántas salidas responderán 409 antes de aceptar
         self.salidas = []           # salidas registradas (para revisar en las pruebas)
+        self.respuesta_perdida = False   # True: registra la salida pero "no responde"
+        self._movimiento = 100
 
     async def obtener_existencias(self):
         if self.caido:
@@ -38,10 +40,25 @@ class InventarioFalso:
         if self.conflictos > 0:
             self.conflictos -= 1
             raise inventario.ExistenciasInsuficientes()
+        previas = await self.salidas_registradas(id_solicitud)
+        if previas:                 # idempotencia: no se descuenta dos veces
+            return previas
+        movimientos = []
         for tipo, cantidad in asignacion:
             self.existencias[tipo] -= cantidad
-        self.salidas.append((id_solicitud, asignacion))
-        return [100 + i for i in range(len(asignacion))]   # id_movimiento ficticios
+            movimientos.append({"tipo_sanguineo": tipo, "cantidad": cantidad,
+                                "id_movimiento": self._movimiento})
+            self._movimiento += 1
+        self.salidas.append((id_solicitud, movimientos))
+        if self.respuesta_perdida:
+            self.respuesta_perdida = False
+            raise inventario.InventarioNoDisponible()
+        return movimientos
+
+    async def salidas_registradas(self, id_solicitud):
+        if self.caido:
+            raise inventario.InventarioNoDisponible()
+        return [m for id_, movs in self.salidas if id_ == id_solicitud for m in movs]
 
 
 @pytest.fixture
@@ -49,6 +66,7 @@ def inv(monkeypatch):
     falso = InventarioFalso()
     monkeypatch.setattr(inventario, "obtener_existencias", falso.obtener_existencias)
     monkeypatch.setattr(inventario, "registrar_salida", falso.registrar_salida)
+    monkeypatch.setattr(inventario, "salidas_registradas", falso.salidas_registradas)
     return falso
 
 

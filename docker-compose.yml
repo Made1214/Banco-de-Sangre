@@ -1,6 +1,6 @@
 services:
 
-  # un solo postgres con las cuatro bases, una por servicio (RNF-04)
+  # un solo postgres con las cinco bases, una por servicio (RNF-04)
   postgres:
     image: postgres:17
     restart: unless-stopped
@@ -14,6 +14,7 @@ services:
       INVENTARIO_DB_PASSWORD: ${INVENTARIO_DB_PASSWORD:?falta en el archivo .env}
       SOLICITUDES_DB_PASSWORD: ${SOLICITUDES_DB_PASSWORD:?falta en el archivo .env}
       ALERTAS_DB_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
+      USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD:?falta en el archivo .env}
     volumes:
       - datos_postgres:/var/lib/postgresql/data
       # scripts que crean las bases y las tablas, solo la primera vez
@@ -35,6 +36,7 @@ services:
       DATABASE_NAME: donantes_db
       DATABASE_USER: donantes_user
       DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD:?falta en el archivo .env}
+      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
       # en la red interna cada servicio se encuentra por su nombre
       INVENTARIO_URL: http://inventario:8002
     depends_on:
@@ -51,6 +53,7 @@ services:
       DATABASE_NAME: inventario_db
       DATABASE_USER: inventario_user
       DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD:?falta en el archivo .env}
+      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
       ALERTAS_URL: http://alertas:8004
       # cada cuanto se reenvian los avisos que alertas no recibio
       SEGUNDOS_ENTRE_REINTENTOS: 30
@@ -68,6 +71,7 @@ services:
       DATABASE_NAME: solicitudes_db
       DATABASE_USER: solicitudes_user
       DATABASE_PASSWORD: ${SOLICITUDES_DB_PASSWORD:?falta en el archivo .env}
+      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
       INVENTARIO_URL: http://inventario:8002
     depends_on:
       postgres:
@@ -83,6 +87,27 @@ services:
       DATABASE_NAME: alertas_db
       DATABASE_USER: alertas_user
       DATABASE_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
+      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # inicio de sesion: guarda los usuarios y firma los tokens JWT
+  usuarios:
+    build: ./servicio-usuarios
+    restart: unless-stopped
+    environment:
+      TZ: America/Panama
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: usuarios_db
+      DATABASE_USER: usuarios_user
+      DATABASE_PASSWORD: ${USUARIOS_DB_PASSWORD:?falta en el archivo .env}
+      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
+      # contraseñas de los tres usuarios que se crean la primera vez
+      CLAVE_REGISTRO: ${CLAVE_REGISTRO:?falta en el archivo .env}
+      CLAVE_ADMIN: ${CLAVE_ADMIN:?falta en el archivo .env}
+      CLAVE_SOLICITANTE: ${CLAVE_SOLICITANTE:?falta en el archivo .env}
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,6 +127,7 @@ services:
       - inventario
       - solicitudes
       - alertas
+      - usuarios
 
 # aqui quedan los datos aunque se borren los contenedores
 volumes:

@@ -1,7 +1,7 @@
 from asyncpg.exceptions import UniqueViolationError
 
 from app.database import database
-from tests.conftest import evaluar
+from tests.conftest import encabezado, evaluar
 
 
 def test_bajo_minimo_crea_alerta(cliente):
@@ -51,7 +51,8 @@ def test_nueva_alerta_despues_de_resuelta(cliente):
 
 
 def test_aviso_invalido(cliente):
-    respuesta = cliente.post("/alertas/evaluar", json={"tipo_sanguineo": "X", "cantidad_disponible": -1})
+    respuesta = cliente.post("/alertas/evaluar", json={"tipo_sanguineo": "X", "cantidad_disponible": -1},
+                             headers=encabezado("sistema"))
     assert respuesta.status_code == 422
     campos = {e["campo"] for e in respuesta.json()["errores"]}
     assert campos == {"tipo_sanguineo", "cantidad_disponible", "nivel_minimo"}

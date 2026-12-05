@@ -5,19 +5,22 @@ from datetime import date
 from typing import Annotated
 
 from asyncpg.exceptions import UniqueViolationError
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import func, select
 
 from app.clientes import inventario
 from app.database import database
 from app.models.donante import donaciones, donantes
 from app.reglas import calcular_edad, edad_permitida, proxima_fecha_para_donar
+from app.seguridad import permitir
 from app.schemas.donante import (
     Donacion, DonacionCreate, Donante, DonanteCreate, DonanteUpdate,
     EstadoDonante, TipoSanguineo,
 )
 
-router = APIRouter(prefix="/donantes", tags=["donantes"])
+# todas las rutas de donantes son del personal de registro
+router = APIRouter(prefix="/donantes", tags=["donantes"],
+                   dependencies=[Depends(permitir("registro"))])
 IdDonante = Annotated[int, Path(gt=0, description="ID positivo del donante")]
 
 

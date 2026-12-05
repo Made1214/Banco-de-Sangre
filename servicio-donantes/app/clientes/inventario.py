@@ -6,6 +6,8 @@ import logging
 import httpx
 from decouple import config
 
+from app.seguridad import encabezado_de_servicio
+
 logger = logging.getLogger(__name__)
 
 # dentro de la red de docker el servicio se encuentra por su nombre
@@ -33,7 +35,8 @@ async def registrar_entrada(tipo_sanguineo: str, id_donacion: int) -> int:
     for intento in range(1, INTENTOS + 1):
         try:
             async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
-                respuesta = await cliente.post(f"{INVENTARIO_URL}/inventario/entradas", json=datos)
+                respuesta = await cliente.post(f"{INVENTARIO_URL}/inventario/entradas", json=datos,
+                                                 headers=encabezado_de_servicio("donantes"))
             if respuesta.status_code >= 500:
                 raise httpx.HTTPStatusError("error del inventario", request=respuesta.request,
                                             response=respuesta)

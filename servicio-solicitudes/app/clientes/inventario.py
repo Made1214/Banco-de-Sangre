@@ -5,6 +5,8 @@ import logging
 import httpx
 from decouple import config
 
+from app.seguridad import encabezado_de_servicio
+
 logger = logging.getLogger(__name__)
 
 INVENTARIO_URL = config("INVENTARIO_URL", default="http://inventario:8002")
@@ -22,7 +24,8 @@ class ExistenciasInsuficientes(Exception):
 async def obtener_existencias() -> dict[str, int]:
     try:
         async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
-            respuesta = await cliente.get(f"{INVENTARIO_URL}/inventario")
+            respuesta = await cliente.get(f"{INVENTARIO_URL}/inventario",
+                                         headers=encabezado_de_servicio("solicitudes"))
             respuesta.raise_for_status()
             return {e["tipo_sanguineo"]: e["cantidad_disponible"] for e in respuesta.json()}
     except (httpx.HTTPError, KeyError, ValueError, TypeError) as error:
@@ -37,6 +40,7 @@ async def salidas_registradas(id_solicitud: int) -> list[dict]:
             respuesta = await cliente.get(
                 f"{INVENTARIO_URL}/inventario/movimientos",
                 params={"motivo": "Solicitud", "referencia_origen": id_solicitud},
+                headers=encabezado_de_servicio("solicitudes"),
             )
             respuesta.raise_for_status()
             return [_movimiento(m) for m in respuesta.json() if m["tipo_movimiento"] == "Salida"]
@@ -58,7 +62,8 @@ async def registrar_salida(id_solicitud: int, asignacion: list[tuple[str, int]])
     }
     try:
         async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
-            respuesta = await cliente.post(f"{INVENTARIO_URL}/inventario/salidas", json=datos)
+            respuesta = await cliente.post(f"{INVENTARIO_URL}/inventario/salidas", json=datos,
+                                          headers=encabezado_de_servicio("solicitudes"))
     except httpx.HTTPError as error:
         logger.error("El inventario no respondió al registrar la salida: %s", error)
         raise InventarioNoDisponible() from error

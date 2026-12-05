@@ -1,0 +1,107 @@
+# Banco de Sangre con microservicios
+
+Proyecto final de Lenguajes de Programación (UTP, FISC).
+Integrantes: Fernando Barrios y Madelaine Arosemena.
+
+Sistema para gestionar donantes, inventario de sangre, solicitudes y alertas de
+existencias bajas. Son cinco microservicios en Python con FastAPI, cada uno con su
+propia base de datos en PostgreSQL, y un API Gateway con Nginx. Todo se levanta con
+Docker Compose.
+
+| Servicio    | Qué hace                                              | Puerto interno |
+|-------------|-------------------------------------------------------|----------------|
+| donantes    | Donantes, donaciones e historial                      | 8001           |
+| inventario  | Existencias por tipo, entradas, salidas, nivel mínimo | 8002           |
+| solicitudes | Solicitudes de sangre y compatibilidad                | 8003           |
+| alertas     | Alertas cuando un tipo baja del mínimo                | 8004           |
+| usuarios    | Inicio de sesión y emisión del token JWT              | 8005           |
+| frontend    | Web en Flask (páginas HTML), llama a la API           | 5000           |
+
+Solo el gateway tiene un puerto abierto (80). Los servicios se llaman entre ellos por
+la red interna de Docker.
+
+La autenticación sigue el `usuario-service` visto en clase: contraseñas con Argon2id y
+token JWT (HS256) en `POST /api/auth/login`, y `GET /api/auth/me` para saber de quién es
+un token. El token se envía en el encabezado `Authorization: Bearer <token>` y cada
+servicio revisa la firma, el vencimiento y el rol. Hay tres usuarios: `registro`, `admin`
+y `solicitante` (roles REGISTRO, ADMIN y SOLICITANTE); sus contraseñas son `CLAVE_REGISTRO`,
+`CLAVE_ADMIN` y `CLAVE_SOLICITANTE` del archivo `.env`. Cuando un servicio llama a otro
+usa un token propio con el rol SISTEMA.
+
+## Requisitos
+
+Docker con el plugin de Compose (Linux, Windows o macOS).
+
+## Levantar el sistema
+
+```bash
+cp .env.example .env        # la primera vez, y cambiar las claves
+docker compose up --build -d
+```
+
+Sin el archivo `.env` Compose no arranca y muestra "falta en el archivo .env".
+
+Luego abrir:
+
+- Web: http://localhost/ (lleva a `/app/`). Es un frontend en Flask como el `frontend-flask`
+  visto en clase: el navegador envía formularios a Flask y Flask llama a la API con httpx.
+  El token JWT queda en el servidor; el navegador solo guarda una cookie con un identificador.
+- Swagger de cada servicio: http://localhost/donantes/docs, `/inventario/docs`,
+  `/solicitudes/docs`, `/alertas/docs` y `/usuarios/docs`. En Swagger se hace el login
+  en `/usuarios/docs` (`/api/auth/login`) y el `access_token` se pega en el botón
+  Authorize de cada servicio.
+- Estado de un servicio: http://localhost/donantes/salud (igual para los demás)
+
+## Datos de prueba
+
+El inventario empieza en cero. Este script inicia sesión como `registro` y registra
+donantes y donaciones por la API (3 por tipo sanguíneo). Pide la contraseña o la toma
+de la variable `CLAVE_REGISTRO`:
+
+```bash
+python3 scripts/cargar_datos_demo.py
+```
+
+## Detener y volver a levantar
+
+```bash
+docker compose down          # detiene todo, los datos se conservan
+docker compose up -d         # vuelve a levantar
+docker compose ps            # ver el estado de los contenedores
+docker compose logs -f donantes
+```
+
+Para empezar con la base vacía (borra los datos):
+
+```bash
+docker compose down -v
+docker compose up --build -d
+```
+
+Los scripts de `postgres/init/` solo corren cuando la base está vacía, así que si se
+cambia alguna tabla hay que usar `down -v`.
+
+## Pruebas
+
+Con el sistema levantado:
+
+```bash
+docker compose exec donantes pytest -v
+docker compose exec inventario pytest -v
+docker compose exec solicitudes pytest -v
+docker compose exec alertas pytest -v
+docker compose exec usuarios pytest -v
+docker compose exec frontend python -m unittest discover -s tests -v
+```
+
+Las pruebas no dejan datos guardados, todo se deshace al terminar.
+
+## Estructura
+
+```
+gateway/            nginx.conf: /app va al frontend y cada prefijo de la API a su servicio
+frontend/           app.py (Flask), templates/ (Jinja), static/ (CSS) y tests/
+postgres/init/      crea las 5 bases, un usuario por servicio y las tablas
+servicio-<nombre>/  app/ (main, routers, schemas, models, clientes) y tests/
+scripts/            carga de datos de prueba
+```

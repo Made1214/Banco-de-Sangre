@@ -97,9 +97,10 @@ async def evaluar_solicitud(solicitud) -> None:
         # RN-10: si no alcanza se rechaza completa
         if asignacion is None:
             total = sum(existencias.get(tipo, 0) for tipo in compatibles)
-            await rechazar(id, f"Existencias insuficientes: se necesitan {cantidad} unidad(es) "
+            await rechazar(id, f"Existencias insuficientes: se necesitan {cantidad} "
+                               f"{'unidad' if cantidad == 1 else 'unidades'} "
                                f"compatibles con {solicitud['tipo_sanguineo_receptor']} "
-                               f"y hay {total} disponible(s).")
+                               f"y hay {total} {'disponible' if total == 1 else 'disponibles'}.")
             return
 
         try:
@@ -145,6 +146,9 @@ async def listar_solicitudes(
     limit: int = Query(100, ge=1, le=1000, description="Máximo de registros por página"),
     offset: int = Query(0, ge=0, description="Registros que se omiten"),
 ):
+    if desde and hasta and desde > hasta:
+        raise HTTPException(status_code=400, detail="La fecha «Desde» no puede ser posterior a la fecha «Hasta».")
+
     query = solicitudes.select()
     if estado:
         query = query.where(solicitudes.c.estado == estado)

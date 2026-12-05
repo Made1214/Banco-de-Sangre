@@ -19,6 +19,22 @@ def test_otro_servicio_puede_consultar(cliente):
     assert cliente.get("/inventario", headers=encabezado("SISTEMA")).status_code == 200
 
 
-def test_administrador_registra_movimientos(cliente):
-    respuesta = cliente.post("/inventario/entradas", json={"tipo_sanguineo": "O+"}, headers=encabezado("ADMIN"))
-    assert respuesta.status_code == 201
+def test_administrador_registra_descartes(cliente):
+    respuesta = cliente.post("/inventario/salidas", headers=encabezado("ADMIN"), json={
+        "motivo": "Descarte", "detalles": [{"tipo_sanguineo": "O+", "cantidad": 1}]})
+    # 409 porque no hay unidades: paso el control de permisos
+    assert respuesta.status_code == 409
+
+
+def test_entradas_solo_por_donacion(cliente):
+    # RN-07: la entrada la registra el servicio de donantes, no el personal
+    for rol in ("REGISTRO", "ADMIN"):
+        respuesta = cliente.post("/inventario/entradas", json={"tipo_sanguineo": "O+"}, headers=encabezado(rol))
+        assert respuesta.status_code == 403
+
+
+def test_personal_no_registra_salidas_por_solicitud(cliente):
+    respuesta = cliente.post("/inventario/salidas", json={
+        "motivo": "Solicitud", "referencia_origen": 5,
+        "detalles": [{"tipo_sanguineo": "O+", "cantidad": 1}]})
+    assert respuesta.status_code == 403

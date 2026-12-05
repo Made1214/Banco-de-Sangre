@@ -23,6 +23,13 @@ router = APIRouter(prefix="/donantes", tags=["donantes"],
                    dependencies=[requiere_roles("REGISTRO", "ADMIN")])
 IdDonante = Annotated[int, Path(gt=0, description="ID positivo del donante")]
 
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+
+# 2027-03-05 -> 5 mar 2027, para los mensajes que lee el personal
+def fecha_texto(dia: date) -> str:
+    return f"{dia.day} {MESES[dia.month - 1]} {dia.year}"
+
 
 async def buscar_donante(id: int):
     query = donantes.select().where(donantes.c.id_donante == id)
@@ -117,7 +124,7 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
             raise HTTPException(
                 status_code=400,
                 detail=f"No se puede cambiar el tipo sanguíneo: el donante ya tiene "
-                       f"{total} donación(es) registrada(s).",
+                       + ("1 donación registrada." if total == 1 else f"{total} donaciones registradas."),
             )
 
     query = (
@@ -163,8 +170,8 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
     if ultima is not None and fecha < proxima_fecha_para_donar(ultima):
         raise HTTPException(
             status_code=400,
-            detail=f"Deben pasar al menos 90 días entre donaciones. Última donación: {ultima}. "
-                   f"Podrá volver a donar a partir del {proxima_fecha_para_donar(ultima)}.",
+            detail=f"Deben pasar al menos 90 días entre donaciones. Última donación: {fecha_texto(ultima)}. "
+                   f"Podrá volver a donar a partir del {fecha_texto(proxima_fecha_para_donar(ultima))}.",
         )
 
     # si el inventario falla se hace rollback y la donacion no queda guardada

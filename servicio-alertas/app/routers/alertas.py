@@ -15,8 +15,9 @@ from app.schemas.alerta import (
 
 router = APIRouter(prefix="/alertas", tags=["alertas"])
 SOLO_ADMIN = requiere_roles("ADMIN")
-# SISTEMA es el rol del token que usa el inventario al llamar a /evaluar
-ADMIN_SISTEMA = requiere_roles("ADMIN", "SISTEMA")
+# SISTEMA es el rol del token que usa el inventario al llamar a /evaluar. Nadie mas
+# la llama, para que una alerta solo se abra o se cierre con las existencias reales
+SOLO_SISTEMA = requiere_roles("SISTEMA")
 IdAlerta = Annotated[int, Path(gt=0, description="ID positivo de la alerta")]
 
 # RN-16: Activa o Atendida cuentan como alerta abierta
@@ -24,8 +25,8 @@ ESTADOS_ABIERTOS = ("Activa", "Atendida")
 
 
 def crear_mensaje(tipo: str, cantidad: int, minimo: int) -> str:
-    return (f"Existencias bajas de {tipo}: {cantidad} unidad(es) disponible(s), "
-            f"por debajo del mínimo de {minimo}.")
+    unidades = "1 unidad disponible" if cantidad == 1 else f"{cantidad} unidades disponibles"
+    return f"Existencias bajas de {tipo}: {unidades}, por debajo del mínimo de {minimo}."
 
 
 async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
@@ -91,8 +92,9 @@ async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
     "/evaluar",
     response_model=ResultadoEvaluacion,
     summary="Evaluar existencias (Sistema)",
-    description="La llama el inventario. CU-10, RF-19 y RF-22. El administrador también puede probarla a mano desde la web.",
-    dependencies=[ADMIN_SISTEMA],
+    description="La llama el inventario con las existencias reales después de cada movimiento "
+                "o cambio de nivel mínimo. CU-10, RF-19 y RF-22.",
+    dependencies=[SOLO_SISTEMA],
 )
 async def evaluar_existencias(datos: EvaluacionCreate):
     try:

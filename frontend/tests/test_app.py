@@ -53,6 +53,14 @@ class FrontendTests(unittest.TestCase):
             return DONANTE
         if path == "/donantes/1/donaciones":
             return []
+        if path == "/donantes/999":
+            raise portal.APIError("Donante no encontrado", 404)
+        if path == "/inventario/movimientos" and kwargs["params"].get("desde") == "2026-12-05":
+            raise portal.APIError("La fecha «Desde» no puede ser posterior a la fecha «Hasta».", 400)
+        if path == "/inventario/salidas":
+            return []
+        if path == "/alertas/5/atender":
+            return {}
         if path == "/inventario":
             return [{"tipo_sanguineo": t, "cantidad_disponible": 3, "nivel_minimo": 10,
                      "fecha_actualizacion": "2026-12-05T10:00:00-05:00"} for t in portal.TIPOS]
@@ -177,6 +185,38 @@ class FrontendTests(unittest.TestCase):
         respuesta = self.client.post("/app/inventario/minimo", data={"csrf": self.csrf(), "tipo_sanguineo": "O+", "nivel_minimo": "5"})
         self.assertEqual(respuesta.status_code, 403)
         self.assertFalse(self.escrituras())
+
+    def test_paginas_de_error_en_espanol(self):
+        self.login()
+        respuesta = self.client.get("/app/no-existe")
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertIn("Página no encontrada", respuesta.get_data(as_text=True))
+        respuesta = self.client.get("/app/donantes/999")
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertIn("Donante no encontrado", respuesta.get_data(as_text=True))
+
+    def test_filtro_invalido_avisa_en_la_misma_pagina(self):
+        self.login()
+        respuesta = self.client.get("/app/inventario?desde=2026-12-05&hasta=2026-12-01")
+        self.assertEqual(respuesta.status_code, 200)
+        html = respuesta.get_data(as_text=True)
+        self.assertIn("no puede ser posterior", html)
+        self.assertIn("Descartar unidades", html)
+
+    def test_el_personal_solo_registra_descartes(self):
+        self.login()
+        self.client.post("/app/inventario/salida", data={
+            "csrf": self.csrf(), "tipo_sanguineo": "A+", "cantidad": "2", "motivo": "Solicitud"})
+        self.assertEqual(self.escrituras()[0][3]["json"]["motivo"], "Descarte")
+        self.assertEqual(self.client.post("/app/inventario/entrada", data={"csrf": self.csrf()}).status_code, 404)
+
+    def test_atender_alerta_conserva_el_filtro(self):
+        self.roles = ["ADMIN"]
+        self.login()
+        respuesta = self.client.post("/app/alertas/5/atender", data={
+            "csrf": self.csrf(), "observacion": "Se pidió reposición", "vista": "historial", "tipo_sanguineo": "A-"})
+        self.assertIn("vista=historial", respuesta.headers["Location"])
+        self.assertIn("tipo_sanguineo=A-", respuesta.headers["Location"])
 
     def test_login_permite_ver_la_contrasena(self):
         html = self.client.get("/app/").get_data(as_text=True)

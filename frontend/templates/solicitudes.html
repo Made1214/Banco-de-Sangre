@@ -97,7 +97,7 @@
         {{ gota(s.tipo_sanguineo_receptor, "grande") }}
         <div class="ficha-texto">
           <h2>{{ s.nombre_receptor }}</h2>
-          <span>Solicitud #{{ s.id_solicitud }} · {{ s.cantidad_unidades }} unidad(es)</span>
+          <span>Solicitud #{{ s.id_solicitud }} · {{ s.cantidad_unidades }} {{ "unidad" if s.cantidad_unidades == 1 else "unidades" }}</span>
         </div>
         {{ pildora(s.estado) }}
       </div>
@@ -112,7 +112,7 @@
         <div class="recuadro ok">
           <b>Unidades asignadas</b>
           <ul class="asignadas">
-            {% for d in s.detalles %}<li>{{ chip_tipo(d.tipo_sanguineo_asignado) }} <span>{{ d.cantidad_asignada }} unidad(es)</span><small>movimiento #{{ d.id_movimiento or "—" }}</small></li>{% endfor %}
+            {% for d in s.detalles %}<li>{{ chip_tipo(d.tipo_sanguineo_asignado) }} <span>{{ d.cantidad_asignada }} {{ "unidad" if d.cantidad_asignada == 1 else "unidades" }}</span><small>movimiento #{{ d.id_movimiento or "—" }}</small></li>{% endfor %}
           </ul>
         </div>
       {% elif s.estado == "Rechazada" %}

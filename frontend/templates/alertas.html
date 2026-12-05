@@ -6,7 +6,7 @@
   <div>
     <span class="cabecera-sobre">Avisos</span>
     <h1>Alertas de existencias</h1>
-    <p>Aparecen cuando un tipo de sangre baja de su mínimo y se cierran solas cuando se repone.</p>
+    <p>El sistema las abre cuando un tipo de sangre queda por debajo de su mínimo y las cierra solo cuando las existencias se recuperan.</p>
   </div>
   <form method="get" action="{{ url_for('alertas') }}" class="acciones">
     <div class="pestanas" role="tablist" aria-label="Qué alertas ver">
@@ -48,6 +48,8 @@
     {% if a.estado == "Activa" %}
       <form method="post" action="{{ url_for('atender_alerta', id=a.id_alerta) }}" class="formulario">
         {{ csrf() }}
+        <input type="hidden" name="vista" value="{{ vista }}">
+        <input type="hidden" name="tipo_sanguineo" value="{{ tipo }}">
         <label>Observación <textarea name="observacion" rows="2" minlength="3" maxlength="200" placeholder="Ej.: se pidió reposición al proveedor" required></textarea></label>
         <div class="botones"><button class="boton" type="submit">{{ icono("check") }} Marcar como atendida</button></div>
       </form>
@@ -64,18 +66,4 @@
   {{ vacio("No hay alertas abiertas" if vista == "abiertas" else "No hay alertas registradas", "Ningún tipo de sangre está por debajo de su mínimo.", "check") }}
 </section>
 {% endif %}
-
-<details class="tarjeta">
-  <summary>Revisar un tipo de sangre ahora</summary>
-  <p class="nota">El sistema revisa las existencias después de cada entrada o salida. Si necesita revisar un tipo en este momento, indique la cantidad y el mínimo.</p>
-  <form method="post" action="{{ url_for('evaluar_alerta') }}" class="formulario">
-    {{ csrf() }}
-    <div class="campos">
-      <label>Tipo sanguíneo <select name="tipo_sanguineo">{% for t in TIPOS %}<option>{{ t }}</option>{% endfor %}</select></label>
-      <label>Cantidad disponible <input name="cantidad_disponible" type="number" min="0" required></label>
-      <label>Nivel mínimo <input name="nivel_minimo" type="number" min="0" required></label>
-    </div>
-    <div class="botones"><button class="boton secundario" type="submit">Revisar</button></div>
-  </form>
-</details>
 {% endblock %}

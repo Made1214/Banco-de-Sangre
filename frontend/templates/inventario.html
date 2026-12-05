@@ -18,7 +18,8 @@
   <div class="tarjeta-cabecera">
     <div>
       <h2>Existencias</h2>
-      <p class="nota">{{ existencias | sum(attribute="cantidad_disponible") }} unidades en total{% if cambia_minimo %} · puede ajustar el mínimo de cada tipo{% endif %}</p>
+      {% set total = existencias | sum(attribute="cantidad_disponible") %}
+      <p class="nota">{{ total }} {{ "unidad" if total == 1 else "unidades" }} en total{% if cambia_minimo %} · puede ajustar el mínimo de cada tipo{% endif %}</p>
     </div>
   </div>
   <div class="tabla-caja">
@@ -88,36 +89,26 @@
 
   <aside class="panel-lateral">
     <section class="tarjeta">
-      <h3>{{ icono("salida", "titulo-icono rojo") }} Sacar unidades</h3>
+      <h3>{{ icono("salida", "titulo-icono rojo") }} Descartar unidades</h3>
       <form method="post" action="{{ url_for('registrar_salida') }}" class="formulario">
         {{ csrf() }}
         <div class="campos dos">
-          <label>Motivo
-            <select name="motivo"><option>Descarte</option><option>Solicitud</option></select>
-          </label>
           <label>Tipo sanguíneo
             <select name="tipo_sanguineo">{% for t in TIPOS %}<option>{{ t }}</option>{% endfor %}</select>
           </label>
           <label>Cantidad <input name="cantidad" type="number" min="1" value="1" required></label>
-          <label>ID de solicitud <input name="referencia_origen" type="number" min="1" placeholder="Opcional"></label>
         </div>
-        <p class="nota">Para unidades vencidas o dañadas. Si no hay suficientes no se descuenta nada. Las solicitudes aprobadas descuentan sus unidades solas.</p>
-        <div class="botones"><button class="boton" type="submit">Registrar salida</button></div>
+        <p class="nota">Para unidades vencidas o dañadas. Si no hay suficientes no se descuenta nada.</p>
+        <div class="botones"><button class="boton" type="submit">Registrar descarte</button></div>
       </form>
     </section>
     <section class="tarjeta">
-      <h3>{{ icono("entrada", "titulo-icono verde") }} Entrada manual</h3>
-      <form method="post" action="{{ url_for('registrar_entrada') }}" class="formulario">
-        {{ csrf() }}
-        <div class="campos dos">
-          <label>Tipo sanguíneo
-            <select name="tipo_sanguineo">{% for t in TIPOS %}<option>{{ t }}</option>{% endfor %}</select>
-          </label>
-          <label>ID de donación <input name="referencia_origen" type="number" min="1" placeholder="Opcional"></label>
-        </div>
-        <p class="nota">Solo para correcciones: cada donación registrada ya suma su unidad.</p>
-        <div class="botones"><button class="boton secundario" type="submit">Registrar entrada</button></div>
-      </form>
+      <h3>{{ icono("entrada", "titulo-icono verde") }} Cómo cambian las existencias</h3>
+      <ul class="pasos">
+        <li><b>Donación</b><span>Cada donación registrada en Donantes suma 1 unidad del tipo del donante.</span></li>
+        <li><b>Solicitud</b><span>Cada solicitud aprobada descuenta sola las unidades que se le asignaron.</span></li>
+        <li><b>Descarte</b><span>Las unidades vencidas o dañadas se sacan con el formulario de arriba.</span></li>
+      </ul>
     </section>
   </aside>
 </div>

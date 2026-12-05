@@ -12,6 +12,7 @@ from app.avisos import anotar_aviso, enviar_aviso_seguro
 from app.database import database
 from app.models.inventario import existencias, movimientos
 from app.security.jwt import requiere_roles
+from app.schemas.token import TokenClaims
 from app.schemas.inventario import (
     EntradaCreate, Existencia, Motivo, Movimiento, NivelMinimoUpdate, SalidaCreate, TipoSanguineo,
 )
@@ -22,6 +23,8 @@ router = APIRouter(prefix="/inventario", tags=["inventario"])
 # el administrador entra a todo y es el unico que cambia el nivel minimo
 REGISTRO_ADMIN_SISTEMA = requiere_roles("REGISTRO", "ADMIN", "SISTEMA")
 SOLO_ADMIN = requiere_roles("ADMIN")
+# RN-07: las entradas solo llegan por una donacion, asi que solo las registra el servicio de donantes
+SOLO_SISTEMA = requiere_roles("SISTEMA")
 
 
 # busca si ya hay movimientos con esa referencia, para no registrarlos dos veces
@@ -56,8 +59,8 @@ async def consultar_existencias():
     response_model=Movimiento,
     status_code=201,
     summary="Registrar entrada (Sistema)",
-    description="La llama el servicio de donantes. CU-04, RF-08. El personal de registro también puede registrar una entrada a mano desde la web.",
-    dependencies=[REGISTRO_ADMIN_SISTEMA],
+    description="La llama el servicio de donantes al registrar una donación. CU-04, RF-08 y RN-07.",
+    dependencies=[SOLO_SISTEMA],
 )
 async def registrar_entrada(datos: EntradaCreate, tareas: BackgroundTasks):
     # si ya se registro esta entrada se devuelve la misma
@@ -108,9 +111,17 @@ async def guardar_entrada(datos: EntradaCreate):
     status_code=201,
     summary="Registrar salida (Personal de registro, administrador y Sistema)",
     description="El personal de registro la usa para descartes (CU-06) y el servicio de solicitudes al aprobar una solicitud (CU-08). RF-09.",
-    dependencies=[REGISTRO_ADMIN_SISTEMA],
 )
-async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
+async def registrar_salida(
+    datos: SalidaCreate,
+    tareas: BackgroundTasks,
+    claims: Annotated[TokenClaims, REGISTRO_ADMIN_SISTEMA],
+):
+    # el personal solo descarta; las salidas por solicitud las registra el servicio de solicitudes
+    if datos.motivo == "Solicitud" and "SISTEMA" not in claims.roles:
+        raise HTTPException(status_code=403,
+                            detail="Las salidas por solicitud se registran solas al aprobar una solicitud.")
+
     # si la solicitud ya tiene su salida se devuelve la misma, no se descuenta otra vez
     previos = await movimientos_registrados("Salida", datos.motivo, datos.referencia_origen)
     if previos:
@@ -188,7 +199,7 @@ async def listar_movimientos(
     offset: int = Query(0, ge=0, description="Registros que se omiten"),
 ):
     if desde and hasta and desde > hasta:
-        raise HTTPException(status_code=400, detail="La fecha 'desde' no puede ser mayor que 'hasta'.")
+        raise HTTPException(status_code=400, detail="La fecha «Desde» no puede ser posterior a la fecha «Hasta».")
 
     query = movimientos.select()
     if tipo_sanguineo:

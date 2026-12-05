@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 from app.clientes import inventario
 from app.reglas import calcular_edad
+from app.routers.donantes import fecha_texto
 
 
 def nuevo_donante(**cambios):
@@ -128,7 +129,8 @@ def test_intervalo_90_dias(cliente, donante):
 
     respuesta = cliente.post(url, json={"numero_constancia": "C-002"})
     assert respuesta.status_code == 400
-    assert str(hace_30 + timedelta(days=90)) in respuesta.json()["detail"]
+    # la fecha va escrita como en la web, por ejemplo "5 mar 2027"
+    assert fecha_texto(hace_30 + timedelta(days=90)) in respuesta.json()["detail"]
 
 
 def test_donante_inactivo_no_dona(cliente, donante):

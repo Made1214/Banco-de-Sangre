@@ -92,6 +92,10 @@ def traducir_error(error: dict) -> str:
         return f"Debe tener como máximo {error['ctx']['max_length']} caracteres."
     if tipo.startswith("date"):
         return "Fecha inválida. Use el formato AAAA-MM-DD."
+    if tipo == "greater_than_equal":
+        return f"Debe ser un número mayor o igual a {error['ctx']['ge']}."
+    if tipo == "less_than_equal":
+        return f"Debe ser un número menor o igual a {error['ctx']['le']}."
     if tipo.startswith("int") or tipo.startswith("greater_than"):
         return "Debe ser un número entero positivo."
     return "Valor inválido."

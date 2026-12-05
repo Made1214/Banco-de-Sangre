@@ -1,3 +1,6 @@
+# Rutas /donantes. Cada ruta revisa las reglas antes de guardar y si algo no se
+# cumple responde 400, 404 o 409 con el motivo en español.
+
 from datetime import date
 from typing import Annotated
 
@@ -30,10 +33,11 @@ async def buscar_donante(id: int):
     "",
     response_model=Donante,
     status_code=201,
-    summary="Registrar donante",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-01 · **Requerimiento:** RF-01, RF-02",
+    summary="Registrar donante (Personal de registro)",
+    description="CU-01, RF-01 y RF-02.",
 )
 async def registrar_donante(datos: DonanteCreate):
+    # RN-03: edad al registrarse
     edad = calcular_edad(datos.fecha_nacimiento, date.today())
     if not edad_permitida(edad):
         raise HTTPException(
@@ -41,6 +45,7 @@ async def registrar_donante(datos: DonanteCreate):
             detail=f"El donante debe tener entre 18 y 65 años. Edad calculada: {edad} años.",
         )
 
+    # RN-02: la cedula es UNIQUE en la base, si se repite postgres da el error
     query = donantes.insert().values(**datos.model_dump()).returning(*donantes.c)
     try:
         return await database.fetch_one(query)
@@ -53,8 +58,8 @@ async def registrar_donante(datos: DonanteCreate):
 @router.get(
     "",
     response_model=list[Donante],
-    summary="Listar y buscar donantes",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-03",
+    summary="Listar y buscar donantes (Personal de registro)",
+    description="CU-02, RF-03.",
 )
 async def listar_donantes(
     cedula: str | None = Query(None, description="Cédula exacta, ej. 8-1004-668"),
@@ -63,6 +68,7 @@ async def listar_donantes(
     limit: int = Query(100, ge=1, le=1000, description="Máximo de registros por página"),
     offset: int = Query(0, ge=0, description="Registros que se omiten"),
 ):
+    # los filtros solo se agregan si vienen en la URL
     query = donantes.select()
     if cedula:
         query = query.where(donantes.c.cedula == cedula.strip().upper())
@@ -78,8 +84,8 @@ async def listar_donantes(
 @router.get(
     "/{id}",
     response_model=Donante,
-    summary="Consultar un donante",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-03",
+    summary="Consultar un donante (Personal de registro)",
+    description="CU-02, RF-03.",
 )
 async def obtener_donante(id: IdDonante):
     return await buscar_donante(id)
@@ -88,16 +94,18 @@ async def obtener_donante(id: IdDonante):
 @router.put(
     "/{id}",
     response_model=Donante,
-    summary="Actualizar donante",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-03 · **Requerimiento:** RF-02, RF-04",
+    summary="Actualizar donante (Personal de registro)",
+    description="CU-03, RF-02 y RF-04.",
 )
 async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
+    # solo se cambian los campos que se enviaron
     cambios = datos.model_dump(exclude_unset=True, exclude_none=True)
     if not cambios:
         raise HTTPException(status_code=400, detail="No se envió ningún dato para actualizar.")
 
     donante = await buscar_donante(id)
 
+    # RN-06: el tipo solo se corrige si todavia no tiene donaciones
     if "tipo_sanguineo" in cambios and cambios["tipo_sanguineo"] != donante["tipo_sanguineo"]:
         total = await database.fetch_val(
             select(func.count()).select_from(donaciones).where(donaciones.c.id_donante == id)
@@ -122,19 +130,21 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     "/{id}/donaciones",
     response_model=Donacion,
     status_code=201,
-    summary="Registrar donación",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-04 · **Requerimiento:** RF-05, RF-08",
+    summary="Registrar donación (Personal de registro)",
+    description="CU-04, RF-05 y RF-08.",
 )
 async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
     donante = await buscar_donante(id)
     fecha = datos.fecha_donacion
 
+    # RN-05
     if donante["estado"] != "Activo":
         raise HTTPException(status_code=400, detail="El donante está inactivo y no puede donar.")
 
     if fecha > date.today():
         raise HTTPException(status_code=400, detail="La fecha de la donación no puede ser futura.")
 
+    # RN-03: edad en la fecha de la donacion
     edad = calcular_edad(donante["fecha_nacimiento"], fecha)
     if not edad_permitida(edad):
         raise HTTPException(
@@ -143,6 +153,7 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
                    f"debe tener entre 18 y 65.",
         )
 
+    # RN-04: 90 dias desde la ultima donacion
     ultima = await database.fetch_val(
         select(func.max(donaciones.c.fecha_donacion)).where(donaciones.c.id_donante == id)
     )
@@ -172,6 +183,7 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
                        "La donación no se registró; intente más tarde.",
             )
 
+        # la donacion queda enlazada con su movimiento y se confirma
         return await database.fetch_one(
             donaciones.update()
             .where(donaciones.c.id_donacion == nueva["id_donacion"])
@@ -183,8 +195,8 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
 @router.get(
     "/{id}/donaciones",
     response_model=list[Donacion],
-    summary="Historial de donaciones",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-06",
+    summary="Historial de donaciones (Personal de registro)",
+    description="CU-02, RF-06.",
 )
 async def historial_donaciones(id: IdDonante):
     await buscar_donante(id)

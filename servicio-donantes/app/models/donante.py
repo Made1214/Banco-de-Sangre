@@ -2,6 +2,7 @@ from sqlalchemy import CHAR, Column, Date, DateTime, ForeignKey, Integer, String
 
 from app.database import metadata
 
+# mismas tablas que en postgres/init/sql/donantes_db.sql
 donantes = Table(
     "donante",
     metadata,
@@ -28,5 +29,6 @@ donaciones = Table(
     Column("fecha_donacion", Date, nullable=False),
     Column("numero_constancia", String(20), nullable=False),
     Column("observaciones", String(200)),
+    # id del movimiento en el inventario, sin llave foranea porque esta en otra base
     Column("id_movimiento", Integer),
 )

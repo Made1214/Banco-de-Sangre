@@ -1,3 +1,4 @@
+// pantalla de inventario (CU-05 a CU-07)
 const MSG_INVENTARIO = "msg-inventario";
 
 async function cargarExistencias() {
@@ -48,6 +49,7 @@ async function cargarExistencias() {
   }
 }
 
+// CU-07, solo lo ve el administrador
 async function cambiarNivelMinimo(tipo, fila) {
   const valor = document.getElementById("minimo-" + fila).value;
   try {
@@ -84,6 +86,7 @@ async function registrarEntrada(evento) {
   }
 }
 
+// salida por descarte (CU-06)
 async function registrarSalida(evento) {
   evento.preventDefault();
   const datos = leerFormulario(evento.target);

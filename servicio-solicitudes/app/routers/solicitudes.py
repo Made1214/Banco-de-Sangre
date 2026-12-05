@@ -1,3 +1,6 @@
+# Rutas /solicitudes. El flujo es: se guarda como Pendiente, evaluar_solicitud()
+# consulta el inventario y reparte las unidades, y al final aprobar() o rechazar().
+
 from datetime import date, timedelta
 from typing import Annotated
 
@@ -14,6 +17,7 @@ from app.schemas.solicitud import EstadoSolicitud, Prioridad, Solicitud, Solicit
 router = APIRouter(prefix="/solicitudes", tags=["solicitudes"])
 IdSolicitud = Annotated[int, Path(gt=0, description="ID positivo de la solicitud")]
 
+# si el inventario responde 409 se evalua una vez mas (CU-08, 6a)
 INTENTOS = 2
 
 
@@ -29,6 +33,7 @@ async def obtener_solicitud(id: int) -> dict:
     return {**dict(solicitud._mapping), "detalles": detalles}
 
 
+# RF-14: tipos que puede recibir el receptor, en orden de preferencia
 async def tipos_compatibles(tipo_receptor: str) -> list[str]:
     filas = await database.fetch_all(
         select(compatibilidad.c.tipo_donante)
@@ -64,12 +69,14 @@ async def aprobar(id: int, salidas: list[dict]) -> None:
         )
 
 
+# RF-15 y RF-16. si el inventario no responde en algun paso, la solicitud se queda Pendiente
 async def evaluar_solicitud(solicitud) -> None:
     id = solicitud["id_solicitud"]
     cantidad = solicitud["cantidad_unidades"]
     compatibles = await tipos_compatibles(solicitud["tipo_sanguineo_receptor"])
 
     try:
+        # si el inventario ya registro la salida (por ejemplo, se perdio la respuesta) se aprueba con esa
         previas = await inventario.salidas_registradas(id)
     except inventario.InventarioNoDisponible:
         return
@@ -84,6 +91,7 @@ async def evaluar_solicitud(solicitud) -> None:
             return
 
         asignacion = asignar_unidades(cantidad, compatibles, existencias)
+        # RN-10: si no alcanza se rechaza completa
         if asignacion is None:
             total = sum(existencias.get(tipo, 0) for tipo in compatibles)
             await rechazar(id, f"Existencias insuficientes: se necesitan {cantidad} unidad(es) "
@@ -96,7 +104,7 @@ async def evaluar_solicitud(solicitud) -> None:
         except inventario.InventarioNoDisponible:
             return
         except inventario.ExistenciasInsuficientes:
-            continue
+            continue  # alguien saco unidades antes, se vuelve a evaluar
 
         await aprobar(id, salidas)
         return
@@ -108,13 +116,14 @@ async def evaluar_solicitud(solicitud) -> None:
     "",
     response_model=Solicitud,
     status_code=201,
-    summary="Registrar solicitud de sangre",
-    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-08 · **Requerimiento:** RF-13 a RF-16",
+    summary="Registrar solicitud de sangre (Personal solicitante)",
+    description="CU-08, RF-13 a RF-16.",
 )
 async def registrar_solicitud(datos: SolicitudCreate):
     solicitud = await database.fetch_one(
         solicitudes.insert().values(**datos.model_dump()).returning(*solicitudes.c)
     )
+    # se guarda como Pendiente y enseguida se evalua
     await evaluar_pendiente(solicitud["id_solicitud"])
     return await obtener_solicitud(solicitud["id_solicitud"])
 
@@ -122,8 +131,8 @@ async def registrar_solicitud(datos: SolicitudCreate):
 @router.get(
     "",
     response_model=list[Solicitud],
-    summary="Listar solicitudes",
-    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-09 · **Requerimiento:** RF-17",
+    summary="Listar solicitudes (Personal solicitante)",
+    description="CU-09, RF-17.",
 )
 async def listar_solicitudes(
     estado: EstadoSolicitud | None = Query(None),
@@ -141,8 +150,10 @@ async def listar_solicitudes(
     if desde:
         query = query.where(solicitudes.c.fecha_solicitud >= desde)
     if hasta:
+        # se suma un dia para incluir todo el dia final
         query = query.where(solicitudes.c.fecha_solicitud < hasta + timedelta(days=1))
 
+    # RN-13: en las pendientes van primero las urgentes y luego por fecha
     if estado == "Pendiente":
         query = query.order_by(solicitudes.c.prioridad != "Urgente",
                                solicitudes.c.fecha_solicitud, solicitudes.c.id_solicitud)
@@ -151,6 +162,7 @@ async def listar_solicitudes(
 
     filas = await database.fetch_all(query.limit(limit).offset(offset))
 
+    # los detalles de todas las solicitudes en una sola consulta
     ids = [fila["id_solicitud"] for fila in filas]
     detalles = await database.fetch_all(
         detalles_solicitud.select()
@@ -168,13 +180,15 @@ async def listar_solicitudes(
 @router.get(
     "/{id}",
     response_model=Solicitud,
-    summary="Consultar una solicitud",
-    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-09 · **Requerimiento:** RF-17",
+    summary="Consultar una solicitud (Personal solicitante)",
+    description="CU-09, RF-17.",
 )
 async def consultar_solicitud(id: IdSolicitud):
     return await obtener_solicitud(id)
 
 
+# FOR UPDATE NOWAIT: si otra peticion ya esta evaluando la solicitud se responde 409
+# en vez de evaluarla dos veces
 async def bloquear_pendiente(id: int):
     try:
         solicitud = await database.fetch_one(
@@ -189,6 +203,7 @@ async def bloquear_pendiente(id: int):
         )
     if solicitud is None:
         raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    # RN-12
     if solicitud["estado"] != "Pendiente":
         raise HTTPException(
             status_code=400,
@@ -207,8 +222,8 @@ async def evaluar_pendiente(id: int) -> None:
 @router.post(
     "/{id}/reevaluar",
     response_model=Solicitud,
-    summary="Reevaluar solicitud pendiente",
-    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-09 · **Requerimiento:** RF-18",
+    summary="Reevaluar solicitud pendiente (Personal solicitante)",
+    description="CU-09, RF-18.",
 )
 async def reevaluar_solicitud(id: IdSolicitud):
     await evaluar_pendiente(id)
@@ -218,8 +233,8 @@ async def reevaluar_solicitud(id: IdSolicitud):
 @router.patch(
     "/{id}/cancelar",
     response_model=Solicitud,
-    summary="Cancelar solicitud pendiente",
-    description="**Actor:** Personal solicitante<br>**Caso de uso:** CU-09 · **Requerimiento:** RF-18",
+    summary="Cancelar solicitud pendiente (Personal solicitante)",
+    description="CU-09, RF-18.",
 )
 async def cancelar_solicitud(id: IdSolicitud):
     async with database.transaction():

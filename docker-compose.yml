@@ -1,11 +1,13 @@
 services:
 
+  # un solo postgres con las cuatro bases, una por servicio (RNF-04)
   postgres:
     image: postgres:17
     restart: unless-stopped
     command: ["postgres", "-c", "timezone=America/Panama", "-c", "log_timezone=America/Panama"]
     environment:
       TZ: America/Panama
+      # las claves salen del .env; si falta alguna compose no arranca (RNF-08)
       POSTGRES_USER: ${POSTGRES_USER:?falta en el archivo .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta en el archivo .env}
       DONANTES_DB_PASSWORD: ${DONANTES_DB_PASSWORD:?falta en el archivo .env}
@@ -14,7 +16,9 @@ services:
       ALERTAS_DB_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
     volumes:
       - datos_postgres:/var/lib/postgresql/data
+      # scripts que crean las bases y las tablas, solo la primera vez
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    # los servicios esperan a que postgres acepte conexiones
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:?falta en el archivo .env}"]
       interval: 5s
@@ -31,6 +35,7 @@ services:
       DATABASE_NAME: donantes_db
       DATABASE_USER: donantes_user
       DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD:?falta en el archivo .env}
+      # en la red interna cada servicio se encuentra por su nombre
       INVENTARIO_URL: http://inventario:8002
     depends_on:
       postgres:
@@ -47,6 +52,7 @@ services:
       DATABASE_USER: inventario_user
       DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD:?falta en el archivo .env}
       ALERTAS_URL: http://alertas:8004
+      # cada cuanto se reenvian los avisos que alertas no recibio
       SEGUNDOS_ENTRE_REINTENTOS: 30
     depends_on:
       postgres:
@@ -81,7 +87,7 @@ services:
       postgres:
         condition: service_healthy
 
-  # el gateway es el unico con puerto hacia afuera
+  # el gateway es el unico con puerto hacia afuera (RF-23, RNF-08)
   gateway:
     image: nginx:1.27-alpine
     restart: unless-stopped
@@ -89,6 +95,7 @@ services:
       - "${GATEWAY_PORT:-80}:80"
     volumes:
       - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # la web de apoyo se sirve desde esta carpeta
       - ./gateway/web:/usr/share/nginx/html:ro
     depends_on:
       - donantes
@@ -96,5 +103,6 @@ services:
       - solicitudes
       - alertas
 
+# aqui quedan los datos aunque se borren los contenedores
 volumes:
   datos_postgres:

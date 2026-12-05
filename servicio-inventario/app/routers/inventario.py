@@ -1,3 +1,6 @@
+# Rutas /inventario. Las entradas y salidas se guardan en transacciones (RNF-09) y
+# usan referencia_origen para que una peticion repetida no cuente dos veces.
+
 from datetime import date, timedelta
 from typing import Annotated
 
@@ -15,6 +18,7 @@ from app.schemas.inventario import (
 router = APIRouter(prefix="/inventario", tags=["inventario"])
 
 
+# busca si ya hay movimientos con esa referencia, para no registrarlos dos veces
 async def movimientos_registrados(tipo_movimiento: str, motivo: str, referencia: int | None):
     if referencia is None:
         return []
@@ -32,8 +36,8 @@ async def movimientos_registrados(tipo_movimiento: str, motivo: str, referencia:
 @router.get(
     "",
     response_model=list[Existencia],
-    summary="Consultar existencias",
-    description="**Actor:** Personal de registro y administrador<br>**Caso de uso:** CU-05 · **Requerimiento:** RF-07, RF-10<br>También la usa el servicio de solicitudes al evaluar una solicitud (CU-08).",
+    summary="Consultar existencias (Personal de registro y administrador)",
+    description="CU-05, RF-07 y RF-10. El servicio de solicitudes también la consulta al evaluar una solicitud (CU-08).",
 )
 async def consultar_existencias():
     query = existencias.select().order_by(existencias.c.tipo_sanguineo)
@@ -44,8 +48,8 @@ async def consultar_existencias():
     "/entradas",
     response_model=Movimiento,
     status_code=201,
-    summary="Registrar entrada",
-    description="**Actor:** Sistema: la llama el servicio de donantes<br>**Caso de uso:** CU-04 · **Requerimiento:** RF-08",
+    summary="Registrar entrada (Sistema)",
+    description="La llama el servicio de donantes. CU-04, RF-08.",
 )
 async def registrar_entrada(datos: EntradaCreate, tareas: BackgroundTasks):
     # si ya se registro esta entrada se devuelve la misma
@@ -56,9 +60,11 @@ async def registrar_entrada(datos: EntradaCreate, tareas: BackgroundTasks):
     try:
         movimiento = await guardar_entrada(datos)
     except UniqueViolationError:
+        # llegaron dos peticiones iguales a la vez; la base dejo pasar solo una
         previos = await movimientos_registrados("Entrada", datos.motivo, datos.referencia_origen)
         return previos[0]
 
+    # el aviso a alertas se envia despues de responder, asi el movimiento no depende de alertas (RNF-07)
     tareas.add_task(enviar_aviso_seguro, datos.tipo_sanguineo)
     return movimiento
 
@@ -83,6 +89,7 @@ async def guardar_entrada(datos: EntradaCreate):
             )
             .returning(*movimientos.c)
         )
+        # el aviso se anota en la misma transaccion del movimiento
         await anotar_aviso(datos.tipo_sanguineo)
     return movimiento
 
@@ -91,10 +98,11 @@ async def guardar_entrada(datos: EntradaCreate):
     "/salidas",
     response_model=list[Movimiento],
     status_code=201,
-    summary="Registrar salida",
-    description="**Actor:** Personal de registro (descarte) y servicio de solicitudes<br>**Caso de uso:** CU-06 y CU-08 · **Requerimiento:** RF-09",
+    summary="Registrar salida (Personal de registro y Sistema)",
+    description="El personal de registro la usa para descartes (CU-06) y el servicio de solicitudes al aprobar una solicitud (CU-08). RF-09.",
 )
 async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
+    # si la solicitud ya tiene su salida se devuelve la misma, no se descuenta otra vez
     previos = await movimientos_registrados("Salida", datos.motivo, datos.referencia_origen)
     if previos:
         return previos
@@ -112,12 +120,14 @@ async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
 async def guardar_salida(datos: SalidaCreate):
     registrados = []
 
+    # si un tipo no alcanza se lanza el 409 y se deshace toda la salida (RF-09)
     async with database.transaction():
         for detalle in datos.detalles:
             cantidad_resultante = await database.fetch_val(
                 existencias.update()
                 .where(
                     existencias.c.tipo_sanguineo == detalle.tipo_sanguineo,
+                    # RN-14: solo descuenta si alcanza
                     existencias.c.cantidad_disponible >= detalle.cantidad,
                 )
                 .values(cantidad_disponible=existencias.c.cantidad_disponible - detalle.cantidad)
@@ -155,8 +165,8 @@ async def guardar_salida(datos: SalidaCreate):
 @router.get(
     "/movimientos",
     response_model=list[Movimiento],
-    summary="Historial de movimientos",
-    description="**Actor:** Personal de registro y administrador<br>**Caso de uso:** CU-05 · **Requerimiento:** RF-11",
+    summary="Historial de movimientos (Personal de registro y administrador)",
+    description="CU-05, RF-11.",
 )
 async def listar_movimientos(
     tipo_sanguineo: TipoSanguineo | None = Query(None, description="Ej. O+ (en la URL: O%2B)"),
@@ -180,6 +190,7 @@ async def listar_movimientos(
     if desde:
         query = query.where(movimientos.c.fecha_movimiento >= desde)
     if hasta:
+        # se suma un dia para incluir todo el dia final
         query = query.where(movimientos.c.fecha_movimiento < hasta + timedelta(days=1))
 
     query = query.order_by(movimientos.c.fecha_movimiento.desc()).limit(limit).offset(offset)
@@ -189,14 +200,15 @@ async def listar_movimientos(
 @router.put(
     "/{tipo}/nivel-minimo",
     response_model=Existencia,
-    summary="Configurar nivel mínimo",
-    description="**Actor:** Administrador<br>**Caso de uso:** CU-07 · **Requerimiento:** RF-12",
+    summary="Configurar nivel mínimo (Administrador)",
+    description="CU-07, RF-12.",
 )
 async def cambiar_nivel_minimo(
     tipo: Annotated[TipoSanguineo, Path(description="Tipo sanguíneo, ej. O+ (en la URL: O%2B)")],
     datos: NivelMinimoUpdate,
     tareas: BackgroundTasks,
 ):
+    # cambiar el minimo tambien puede abrir o cerrar una alerta (RF-19)
     async with database.transaction():
         existencia = await database.fetch_one(
             existencias.update()

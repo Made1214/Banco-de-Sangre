@@ -1,3 +1,10 @@
+# Servicio de inventario (puerto 8002, base inventario_db)
+# Lleva las existencias de los 8 tipos, registra entradas y salidas y guarda el
+# nivel minimo (RF-07 a RF-12). Es el unico servicio que cambia las cantidades.
+# Despues de cada cambio avisa al servicio de alertas (avisos.py).
+# El codigo esta separado por capas: routers/ tiene las rutas, schemas/ valida
+# los datos que entran y salen, y models/ describe las tablas de la base.
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -13,6 +20,7 @@ from app.avisos import ciclo_de_reenvio
 from app.database import database
 from app.routers import inventario, salud
 
+# logs en consola y en logs/app.log
 Path("logs").mkdir(exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
@@ -27,6 +35,7 @@ async def lifespan(app: FastAPI):
     await database.connect()
     logger.info("Conectado a la base de datos")
 
+    # reenvio de avisos pendientes en segundo plano; en las pruebas no se arranca
     tarea = None
     if not config("PRUEBAS", default=False, cast=bool):
         tarea = asyncio.create_task(ciclo_de_reenvio())
@@ -38,6 +47,7 @@ async def lifespan(app: FastAPI):
         await database.disconnect()
 
 
+# docs con el prefijo del servicio para abrirlas desde el gateway (RNF-10)
 app = FastAPI(
     title="Servicio de inventario",
     description="Existencias por tipo sanguíneo, entradas, salidas y nivel mínimo",
@@ -49,6 +59,7 @@ app = FastAPI(
 )
 
 
+# error de postgres: se guarda en el log y al cliente no se le muestran detalles
 @app.exception_handler(PostgresError)
 async def database_error_handler(request: Request, exc: PostgresError):
     logger.error("Error en PostgreSQL: %s", type(exc).__name__)
@@ -58,6 +69,7 @@ async def database_error_handler(request: Request, exc: PostgresError):
     )
 
 
+# si postgres esta apagado se responde 503 en vez de un error 500
 @app.exception_handler(OSError)
 async def database_unavailable_handler(request: Request, exc: OSError):
     logger.error("No se pudo conectar a la base de datos: %s", exc)
@@ -67,6 +79,7 @@ async def database_unavailable_handler(request: Request, exc: OSError):
     )
 
 
+# pydantic da los errores en ingles; aqui se pasan a mensajes en español (RNF-10)
 EJEMPLOS = {"tipo_sanguineo": "O+"}
 
 

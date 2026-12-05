@@ -12,6 +12,8 @@ from app.main import app
 TIPOS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
 
+# reemplaza al servicio de inventario para probar sin levantarlo;
+# con caido, conflictos y respuesta_perdida se simulan las fallas
 class InventarioFalso:
 
     def __init__(self):

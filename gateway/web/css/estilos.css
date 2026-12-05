@@ -92,6 +92,7 @@ h1, h2, h3 { margin: 0; }
 .ver-como .lateral-titulo { padding-bottom: 0; }
 .ver-como select { width: 100%; }
 .ver-como .nota { margin: 0; padding: 0 2px; font-size: 11px; }
+/* vista por rol: oculta lo que no le toca al actor elegido */
 body[data-rol="registro"] [data-roles]:not([data-roles~="registro"]),
 body[data-rol="admin"] [data-roles]:not([data-roles~="admin"]),
 body[data-rol="solicitante"] [data-roles]:not([data-roles~="solicitante"]) { display: none !important; }

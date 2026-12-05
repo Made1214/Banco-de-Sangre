@@ -1,3 +1,5 @@
+# Llamadas HTTP al inventario: consultar existencias, ver salidas ya hechas y registrar la salida.
+
 import logging
 
 import httpx
@@ -28,6 +30,7 @@ async def obtener_existencias() -> dict[str, int]:
         raise InventarioNoDisponible() from error
 
 
+# salidas que el inventario ya registro para esta solicitud
 async def salidas_registradas(id_solicitud: int) -> list[dict]:
     try:
         async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
@@ -60,6 +63,7 @@ async def registrar_salida(id_solicitud: int, asignacion: list[tuple[str, int]])
         logger.error("El inventario no respondió al registrar la salida: %s", error)
         raise InventarioNoDisponible() from error
 
+    # 409: las existencias cambiaron desde que se consultaron
     if respuesta.status_code == 409:
         raise ExistenciasInsuficientes(respuesta.json().get("detail", ""))
     if respuesta.status_code != 201:

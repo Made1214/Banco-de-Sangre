@@ -2,6 +2,7 @@ from sqlalchemy import Column, DateTime, ForeignKey, Integer, SmallInteger, Stri
 
 from app.database import metadata
 
+# mismas tablas que en postgres/init/sql/solicitudes_db.sql
 solicitudes = Table(
     "solicitud",
     metadata,
@@ -24,6 +25,7 @@ detalles_solicitud = Table(
     Column("id_solicitud", Integer, ForeignKey("solicitud.id_solicitud"), nullable=False),
     Column("tipo_sanguineo_asignado", String(3), nullable=False),
     Column("cantidad_asignada", SmallInteger, nullable=False),
+    # referencia al movimiento de salida en el inventario
     Column("id_movimiento", Integer),
 )
 

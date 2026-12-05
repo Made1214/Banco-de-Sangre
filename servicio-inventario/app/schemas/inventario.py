@@ -1,3 +1,5 @@
+# Lo que recibe y devuelve la API. Pydantic valida los datos antes de llegar a la ruta.
+
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -17,10 +19,12 @@ class Existencia(BaseModel):
     fecha_actualizacion: FechaHora
 
 
+# RN-15: entero mayor o igual a cero
 class NivelMinimoUpdate(BaseModel):
     nivel_minimo: int = Field(ge=0)
 
 
+# RN-07: cada entrada es de una sola unidad
 class EntradaCreate(BaseModel):
     tipo_sanguineo: TipoSanguineo
     cantidad: Literal[1] = 1
@@ -34,6 +38,7 @@ class DetalleSalida(BaseModel):
     cantidad: int = Field(ge=1)
 
 
+# una salida puede llevar varios tipos sanguineos (RF-09)
 class SalidaCreate(BaseModel):
     motivo: Literal["Solicitud", "Descarte"]
     referencia_origen: int | None = Field(default=None, ge=1, description="ID de la solicitud. "

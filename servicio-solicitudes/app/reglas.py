@@ -1,3 +1,5 @@
+# RN-09 y RN-10: toma unidades de cada tipo compatible en orden de preferencia.
+# si no se completa la cantidad devuelve None, porque no hay aprobaciones parciales
 def asignar_unidades(
     cantidad_pedida: int,
     tipos_compatibles: list[str],

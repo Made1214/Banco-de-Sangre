@@ -1,3 +1,4 @@
+// lo que se carga al abrir cada seccion del menu
 const CARGAR_SECCION = {
   inicio: cargarInicio,
   donantes: buscarDonantes,
@@ -18,6 +19,7 @@ function mostrarSeccion(nombre) {
 
 const SERVICIOS = ["donantes", "inventario", "solicitudes", "alertas"];
 
+// consulta /salud de cada servicio
 async function revisarServicios() {
   const caidos = [];
   await Promise.all(SERVICIOS.map(async nombre => {
@@ -158,9 +160,10 @@ function mostrarAlertasInicio(alertas) {
         <b>${a.cantidad_detectada} de ${a.nivel_minimo} unidades</b>
         <span class="pequeno-gris">Generada ${fechaCorta(a.fecha_generacion)}</span>
       </div>
+      ${pildora(a.estado)}
       ${a.estado === "Activa"
-        ? `<button class="secundario pequeno" onclick="mostrarSeccion('alertas')">Atender</button>`
-        : pildora(a.estado)}
+        ? `<button class="secundario pequeno" data-roles="admin" onclick="mostrarSeccion('alertas')">Atender</button>`
+        : ""}
     </div>`).join("");
 }
 
@@ -197,6 +200,7 @@ function cambiarRol(rol) {
   }
 }
 
+// al abrir la pagina
 llenarSelectsDeTipos();
 const rolGuardado = localStorage.getItem("rol") || "todos";
 document.getElementById("selector-rol").value = rolGuardado;

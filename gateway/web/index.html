@@ -20,6 +20,7 @@
       </div>
     </div>
 
+    <!-- data-roles indica que actor ve cada opcion del menu -->
     <nav class="menu" aria-label="Secciones">
       <button id="boton-inicio" onclick="mostrarSeccion('inicio')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
@@ -44,6 +45,7 @@
       </button>
     </nav>
 
+    <!-- selector de rol: solo filtra lo que se ve, no es inicio de sesion -->
     <div class="ver-como">
       <label for="selector-rol" class="lateral-titulo">Ver como</label>
       <select id="selector-rol" onchange="cambiarRol(this.value)">
@@ -69,15 +71,17 @@
 
   <main class="contenido">
 
+    <!-- inicio: resumen de existencias, alertas y solicitudes -->
     <div class="seccion" id="seccion-inicio">
+      <!-- los atajos de inicio tambien llevan data-roles, para no abrir una seccion oculta -->
       <div class="cabecera">
         <div>
           <h1>Inicio</h1>
           <p id="fecha-hoy">Resumen del banco</p>
         </div>
         <div class="acciones">
-          <button class="secundario" onclick="mostrarSeccion('solicitudes'); abrirNuevaSolicitud()">Nueva solicitud</button>
-          <button onclick="mostrarSeccion('donantes'); abrirNuevoDonante()">+ Registrar donante</button>
+          <button class="secundario" data-roles="solicitante" onclick="mostrarSeccion('solicitudes'); abrirNuevaSolicitud()">Nueva solicitud</button>
+          <button data-roles="registro" onclick="mostrarSeccion('donantes'); abrirNuevoDonante()">+ Registrar donante</button>
         </div>
       </div>
 
@@ -96,7 +100,7 @@
             <span><i class="verde"></i>Normal</span>
             <span><i class="ambar"></i>Bajo el mínimo</span>
             <span><i class="rojo"></i>Sin unidades</span>
-            <a href="#" onclick="mostrarSeccion('inventario'); return false;">Ver inventario →</a>
+            <a href="#" data-roles="registro admin" onclick="mostrarSeccion('inventario'); return false;">Ver inventario →</a>
           </div>
         </div>
         <div id="inicio-tipos"></div>
@@ -106,20 +110,21 @@
         <section class="tarjeta">
           <div class="tarjeta-cabecera">
             <h2>Alertas abiertas</h2>
-            <a href="#" onclick="mostrarSeccion('alertas'); return false;">Ver todas →</a>
+            <a href="#" data-roles="admin" onclick="mostrarSeccion('alertas'); return false;">Ver todas →</a>
           </div>
           <div id="inicio-alertas"></div>
         </section>
         <section class="tarjeta">
           <div class="tarjeta-cabecera">
             <h2>Solicitudes recientes</h2>
-            <a href="#" onclick="mostrarSeccion('solicitudes'); return false;">Ver todas →</a>
+            <a href="#" data-roles="solicitante" onclick="mostrarSeccion('solicitudes'); return false;">Ver todas →</a>
           </div>
           <div id="inicio-solicitudes"></div>
         </section>
       </div>
     </div>
 
+    <!-- donantes: CU-01 a CU-04 -->
     <div class="seccion" id="seccion-donantes" data-roles="registro">
       <div class="cabecera">
         <div>
@@ -242,6 +247,7 @@
       </div>
     </div>
 
+    <!-- inventario: CU-05 a CU-07 -->
     <div class="seccion" id="seccion-inventario" data-roles="registro admin">
       <div class="cabecera">
         <div>
@@ -317,6 +323,7 @@
       </div>
     </div>
 
+    <!-- solicitudes: CU-08 y CU-09 -->
     <div class="seccion" id="seccion-solicitudes" data-roles="solicitante">
       <div class="cabecera">
         <div>
@@ -401,6 +408,7 @@
       </div>
     </div>
 
+    <!-- alertas: CU-10 y CU-11 -->
     <div class="seccion" id="seccion-alertas" data-roles="admin">
       <div class="cabecera">
         <div>
@@ -442,6 +450,7 @@
       </details>
     </div>
 
+    <!-- integrantes y enlaces a Swagger -->
     <div class="seccion" id="seccion-acerca">
       <div class="cabecera">
         <div>
@@ -492,6 +501,7 @@
   </main>
 </div>
 
+  <!-- inicio.js va al final porque usa funciones de los demas archivos -->
   <script src="/js/api.js"></script>
   <script src="/js/donantes.js"></script>
   <script src="/js/inventario.js"></script>

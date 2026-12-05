@@ -1,3 +1,5 @@
+# Llamada HTTP al servicio de alertas.
+
 import logging
 
 import httpx
@@ -9,6 +11,7 @@ ALERTAS_URL = config("ALERTAS_URL", default="http://alertas:8004")
 TIEMPO_MAXIMO = 3
 
 
+# devuelve False si alertas no responde, asi el aviso se queda pendiente
 async def notificar(tipo_sanguineo: str, cantidad_disponible: int, nivel_minimo: int) -> bool:
     datos = {
         "tipo_sanguineo": tipo_sanguineo,

@@ -1,3 +1,4 @@
+// pantalla de solicitudes (CU-08 y CU-09)
 const MSG_SOLICITUDES = "msg-solicitudes";
 const ESTADOS_SOLICITUD = ["Pendiente", "Aprobada", "Rechazada", "Cancelada"];
 
@@ -69,6 +70,7 @@ async function cargarResumenSolicitudes() {
     </div>`).join("");
 }
 
+// si se cambian los filtros rapido, solo se muestra la respuesta de la ultima busqueda
 let ultimaBusquedaSolicitudes = 0;
 
 async function buscarSolicitudes(evento) {

@@ -11,8 +11,11 @@ from app.models.inventario import avisos_pendientes, existencias
 
 logger = logging.getLogger(__name__)
 
+# avisos para el servicio de alertas guardados en la tabla aviso_pendiente.
+# si alertas esta caido el aviso no se pierde y se reenvia despues (RNF-07)
 SEGUNDOS_ENTRE_REINTENTOS = config("SEGUNDOS_ENTRE_REINTENTOS", default=30, cast=int)
 
+# candado para no enviar dos veces el mismo aviso al mismo tiempo
 _candados: dict = {}
 
 
@@ -21,6 +24,7 @@ def _candado() -> asyncio.Lock:
     return _candados.setdefault(loop, asyncio.Lock())
 
 
+# hay un solo aviso por tipo; si ya existia se le sube la version
 async def anotar_aviso(tipo_sanguineo: str) -> None:
     query = (
         insert(avisos_pendientes)
@@ -44,13 +48,14 @@ async def enviar_aviso(tipo_sanguineo: str) -> bool:
         if aviso is None:
             return True
 
-        # solo se borra si nadie lo volvio a anotar mientras se enviaba
+        # se envian la cantidad y el minimo de ahora, no los del momento del movimiento
         llego = await alertas.notificar(
             tipo_sanguineo, aviso["cantidad_disponible"], aviso["nivel_minimo"]
         )
         if not llego:
             return False
 
+        # solo se borra si nadie lo volvio a anotar mientras se enviaba
         await database.execute(
             avisos_pendientes.delete().where(
                 avisos_pendientes.c.id_aviso == aviso["id_aviso"],
@@ -83,6 +88,7 @@ async def reenviar_avisos_pendientes() -> int:
     return enviados
 
 
+# corre mientras el servicio esta arriba
 async def ciclo_de_reenvio() -> None:
     while True:
         try:

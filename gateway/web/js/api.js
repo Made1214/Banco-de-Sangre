@@ -51,6 +51,7 @@ async function intentarApi(metodo, ruta) {
   }
 }
 
+// color de la etiqueta segun el estado
 const CLASE_ESTADO = {
   Activo: "ok", Inactivo: "neutro",
   Pendiente: "aviso", Aprobada: "ok", Rechazada: "critico", Cancelada: "neutro",

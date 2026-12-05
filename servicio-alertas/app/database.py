@@ -2,6 +2,7 @@ from databases import Database
 from decouple import config
 from sqlalchemy import MetaData, URL
 
+# cada servicio entra con su propio usuario; los datos vienen de variables de entorno (RNF-08)
 DATABASE_URL = URL.create(
     "postgresql+asyncpg",
     username=config("DATABASE_USER"),

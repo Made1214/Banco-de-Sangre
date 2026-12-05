@@ -4,9 +4,9 @@
 {% block content %}
 <header class="cabecera">
   <div>
-    <span class="cabecera-sobre">CU-10 y CU-11</span>
+    <span class="cabecera-sobre">Avisos</span>
     <h1>Alertas de existencias</h1>
-    <p>Se generan solas cuando un tipo baja de su nivel mínimo y se cierran solas cuando se repone.</p>
+    <p>Aparecen cuando un tipo de sangre baja de su mínimo y se cierran solas cuando se repone.</p>
   </div>
   <form method="get" action="{{ url_for('alertas') }}" class="acciones">
     <div class="pestanas" role="tablist" aria-label="Qué alertas ver">
@@ -23,9 +23,9 @@
 </header>
 
 <p class="leyenda-estados">
-  {{ pildora("Activa") }} nadie la ha atendido
-  {{ pildora("Atendida") }} ya se tomó una acción, sigue abierta hasta que se reponga
-  {{ pildora("Resuelta") }} las existencias volvieron al mínimo
+  {{ pildora("Activa") }} falta atenderla
+  {{ pildora("Atendida") }} ya se pidió reposición
+  {{ pildora("Resuelta") }} las existencias se recuperaron
 </p>
 
 {% if rows %}
@@ -61,13 +61,13 @@
 </div>
 {% else %}
 <section class="tarjeta">
-  {{ vacio("No hay alertas abiertas" if vista == "abiertas" else "No hay alertas registradas", "Todas las existencias están sobre su nivel mínimo.", "check") }}
+  {{ vacio("No hay alertas abiertas" if vista == "abiertas" else "No hay alertas registradas", "Ningún tipo de sangre está por debajo de su mínimo.", "check") }}
 </section>
 {% endif %}
 
 <details class="tarjeta">
-  <summary>Evaluación manual de existencias</summary>
-  <p class="nota">El inventario llama a esta función solo cada vez que cambian las existencias (CU-10). Aquí se puede probar a mano.</p>
+  <summary>Revisar un tipo de sangre ahora</summary>
+  <p class="nota">El sistema revisa las existencias después de cada entrada o salida. Si necesita revisar un tipo en este momento, indique la cantidad y el mínimo.</p>
   <form method="post" action="{{ url_for('evaluar_alerta') }}" class="formulario">
     {{ csrf() }}
     <div class="campos">
@@ -75,7 +75,7 @@
       <label>Cantidad disponible <input name="cantidad_disponible" type="number" min="0" required></label>
       <label>Nivel mínimo <input name="nivel_minimo" type="number" min="0" required></label>
     </div>
-    <div class="botones"><button class="boton secundario" type="submit">Evaluar</button></div>
+    <div class="botones"><button class="boton secundario" type="submit">Revisar</button></div>
   </form>
 </details>
 {% endblock %}

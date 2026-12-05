@@ -153,13 +153,35 @@ class FrontendTests(unittest.TestCase):
 
     def test_cada_rol_entra_a_sus_paginas(self):
         for roles, paginas in [(["REGISTRO"], ["/app/inicio", "/app/donantes", "/app/donantes/1", "/app/inventario", "/app/acerca"]),
-                               (["ADMIN"], ["/app/inicio", "/app/inventario", "/app/alertas"]),
+                               (["ADMIN"], ["/app/inicio", "/app/donantes", "/app/inventario", "/app/solicitudes",
+                                            "/app/alertas", "/app/acerca"]),
                                (["SOLICITANTE"], ["/app/inicio", "/app/solicitudes"])]:
             self.roles = roles
             self.login()
             for pagina in paginas:
                 with self.subTest(rol=roles[0], pagina=pagina):
                     self.assertEqual(self.client.get(pagina).status_code, 200)
+
+
+    def test_administrador_ve_todo_el_menu(self):
+        self.roles = ["ADMIN"]
+        self.login()
+        html = self.client.get("/app/inicio").get_data(as_text=True)
+        for seccion in ("donantes", "inventario", "solicitudes", "alertas"):
+            self.assertIn(f'href="/app/{seccion}"', html)
+        self.assertIn("Alertas sin atender", html)
+        self.assertIn("Solicitudes de hoy", html)
+
+    def test_registro_no_cambia_el_minimo(self):
+        self.login()
+        respuesta = self.client.post("/app/inventario/minimo", data={"csrf": self.csrf(), "tipo_sanguineo": "O+", "nivel_minimo": "5"})
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertFalse(self.escrituras())
+
+    def test_login_permite_ver_la_contrasena(self):
+        html = self.client.get("/app/").get_data(as_text=True)
+        self.assertIn("Mostrar contraseña", html)
+        self.assertNotIn("CU-", html)
 
 
 if __name__ == "__main__":

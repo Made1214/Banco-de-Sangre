@@ -161,6 +161,7 @@ code, .mono { font-family: var(--mono); }
 .dos-paneles { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; align-items: start; }
 .dos-paneles.una-columna { grid-template-columns: minmax(0, 1fr); }
 .dos-paneles.ancho-igual { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 22px; align-items: start; }
 .panel-lateral { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px; }
 
 /* indicadores */
@@ -495,10 +496,17 @@ details.tarjeta summary { cursor: pointer; font-weight: 650; }
 .caja-login .nota { margin-top: -10px; font-size: 14px; }
 .caja-login input { width: 100%; height: 46px; }
 .caja-login .boton { height: 48px; margin-top: 4px; font-size: 15px; }
-.login-roles { margin-top: 8px; padding: 16px; border-radius: 14px; background: var(--blanco); border: 1px solid var(--borde); display: flex; flex-direction: column; gap: 8px; }
-.login-roles-titulo { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--texto-2); }
-.login-roles div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--texto-2); }
-.login-roles code { color: var(--rojo-texto); font-weight: 600; }
+.campo-clave { position: relative; display: flex; }
+.campo-clave input { padding-right: 48px; }
+.ver-clave {
+  position: absolute; right: 5px; top: 5px;
+  width: 36px; height: 36px; padding: 0; border-radius: 8px;
+  color: var(--texto-2); background: transparent; border: 0; box-shadow: none;
+}
+.ver-clave:hover { background: var(--gris-suave); color: var(--texto); }
+.ver-clave .cerrado, .ver-clave.visible .abierto { display: none; }
+.ver-clave.visible .cerrado { display: block; }
+.nota.centrado { text-align: center; }
 
 /* pagina de error */
 .contenido.solo { max-width: 640px; margin: 10vh auto; }

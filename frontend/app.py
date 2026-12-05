@@ -46,14 +46,32 @@ NOMBRE_ROL = {
     "SOLICITANTE": "Personal solicitante",
 }
 
-# menu lateral: que rol ve cada opcion (igual que los permisos de la API)
+# que roles entran a cada seccion (los mismos permisos que revisa la API).
+# el administrador entra a todo; los demas solo a lo de su trabajo
+PERMISOS = {
+    "donantes": ["REGISTRO", "ADMIN"],
+    "inventario": ["REGISTRO", "ADMIN"],
+    "solicitudes": ["SOLICITANTE", "ADMIN"],
+    "nivel_minimo": ["ADMIN"],
+    "alertas": ["ADMIN"],
+    "estado": ["ADMIN"],
+}
+
+# menu lateral: (pagina, texto, icono)
 MENU = [
-    ("inicio", "Inicio", "inicio", ["REGISTRO", "ADMIN", "SOLICITANTE"]),
-    ("donantes", "Donantes", "donantes", ["REGISTRO"]),
-    ("inventario", "Inventario", "inventario", ["REGISTRO", "ADMIN"]),
-    ("solicitudes", "Solicitudes", "solicitudes", ["SOLICITANTE"]),
-    ("alertas", "Alertas", "alertas", ["ADMIN"]),
+    ("inicio", "Inicio", "inicio"),
+    ("donantes", "Donantes", "donantes"),
+    ("inventario", "Inventario", "inventario"),
+    ("solicitudes", "Solicitudes", "solicitudes"),
+    ("alertas", "Alertas", "alertas"),
 ]
+
+
+def puede(user, seccion):
+    """True si alguno de los roles del usuario entra a esa seccion."""
+    if seccion not in PERMISOS:
+        return True
+    return bool(set(user["roles"]) & set(PERMISOS[seccion]))
 
 
 class APIError(Exception):
@@ -140,12 +158,12 @@ def login_required(view):
     return wrapped
 
 
-def requiere_rol(*roles):
-    """Va debajo de @login_required. Si el rol no corresponde responde 403."""
+def requiere_rol(seccion):
+    """Va debajo de @login_required. Si el rol no entra a esa seccion responde 403."""
     def decorador(view):
         @wraps(view)
         def wrapped(*args, **kwargs):
-            if not set(kwargs["user"]["roles"]) & set(roles):
+            if not puede(kwargs["user"], seccion):
                 abort(403)
             return view(*args, **kwargs)
         return wrapped
@@ -213,7 +231,18 @@ def private_pages(response):
 
 @app.context_processor
 def datos_comunes():
-    return {"TIPOS": TIPOS, "MENU": MENU, "NOMBRE_ROL": NOMBRE_ROL, "hoy": date.today().isoformat()}
+    return {"TIPOS": TIPOS, "MENU": MENU, "NOMBRE_ROL": NOMBRE_ROL, "puede": puede,
+            "hoy": date.today().isoformat(), "fecha_larga": fecha_larga(date.today())}
+
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+         "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def fecha_larga(dia):
+    """sábado 5 de diciembre de 2026"""
+    return f"{DIAS[dia.weekday()].capitalize()} {dia.day} de {MESES[dia.month - 1]} de {dia.year}"
 
 
 @app.template_filter("fecha")
@@ -283,16 +312,16 @@ def logout():
 @app.get("/app/inicio")
 @login_required
 def inicio(user, token):
-    roles = set(user["roles"])
     hoy = date.today().isoformat()
-    # None: el rol no ve ese dato o el servicio no respondio
-    solicitudes_todas = try_api("/solicitudes", token) if "SOLICITANTE" in roles else None
+    # solo se consulta lo que el usuario puede ver; None = el servicio no respondio
+    ve_solicitudes = puede(user, "solicitudes")
+    solicitudes_todas = try_api("/solicitudes", token) if ve_solicitudes else None
     datos = {
-        "donantes": try_api("/donantes", token) if "REGISTRO" in roles else None,
-        "existencias": try_api("/inventario", token) if roles & {"REGISTRO", "ADMIN"} else None,
-        "alertas": try_api("/alertas", token) if "ADMIN" in roles else None,
-        "solicitudes_hoy": try_api("/solicitudes", token, desde=hoy, hasta=hoy) if "SOLICITANTE" in roles else None,
-        "recientes": solicitudes_todas[:6] if solicitudes_todas is not None else None,
+        "donantes": try_api("/donantes", token) if puede(user, "donantes") else None,
+        "existencias": try_api("/inventario", token) if puede(user, "inventario") else None,
+        "alertas": try_api("/alertas", token) if puede(user, "alertas") else None,
+        "solicitudes_hoy": try_api("/solicitudes", token, desde=hoy, hasta=hoy) if ve_solicitudes else None,
+        "recientes": solicitudes_todas[:5] if solicitudes_todas is not None else None,
     }
     return render_template("inicio.html", user=user, **datos)
 
@@ -304,7 +333,7 @@ def filtros_donantes():
 
 @app.route("/app/donantes", methods=["GET", "POST"])
 @login_required
-@requiere_rol("REGISTRO")
+@requiere_rol("donantes")
 def donantes(user, token):
     nuevo = {}
     if request.method == "POST":
@@ -324,7 +353,7 @@ def donantes(user, token):
 
 @app.get("/app/donantes/<int:id>")
 @login_required
-@requiere_rol("REGISTRO")
+@requiere_rol("donantes")
 def donante(user, token, id):
     filtros = filtros_donantes()
     rows = all_pages("/donantes", token, **filtros)
@@ -336,7 +365,7 @@ def donante(user, token, id):
 
 @app.post("/app/donantes/<int:id>/actualizar")
 @login_required
-@requiere_rol("REGISTRO")
+@requiere_rol("donantes")
 def actualizar_donante(user, token, id):
     actual = call_api(f"/donantes/{id}", token=token)
     # se envian solo los campos que cambiaron
@@ -354,7 +383,7 @@ def actualizar_donante(user, token, id):
 
 @app.post("/app/donantes/<int:id>/donaciones")
 @login_required
-@requiere_rol("REGISTRO")
+@requiere_rol("donantes")
 def registrar_donacion(user, token, id):
     datos = {
         "fecha_donacion": request.form.get("fecha_donacion") or date.today().isoformat(),
@@ -370,7 +399,7 @@ def registrar_donacion(user, token, id):
 # descarga de la lista de donantes en CSV (se abre en Excel)
 @app.get("/app/donantes/descargar")
 @login_required
-@requiere_rol("REGISTRO")
+@requiere_rol("donantes")
 def descargar_donantes(user, token):
     rows = all_pages("/donantes", token, **filtros_donantes())
     salida = io.StringIO()
@@ -388,7 +417,7 @@ def descargar_donantes(user, token):
 # inventario: CU-05 a CU-07
 @app.get("/app/inventario")
 @login_required
-@requiere_rol("REGISTRO", "ADMIN")
+@requiere_rol("inventario")
 def inventario(user, token):
     filtros = {campo: request.args.get(campo, "").strip() for campo in ("tipo_sanguineo", "motivo", "desde", "hasta")}
     existencias = call_api("/inventario", token=token)
@@ -400,7 +429,7 @@ def inventario(user, token):
 
 @app.post("/app/inventario/salida")
 @login_required
-@requiere_rol("REGISTRO")
+@requiere_rol("inventario")
 def registrar_salida(user, token):
     datos = {
         "motivo": request.form.get("motivo", "Descarte"),
@@ -409,25 +438,25 @@ def registrar_salida(user, token):
     }
     if request.form.get("referencia_origen"):
         datos["referencia_origen"] = request.form.get("referencia_origen", type=int)
-    enviar("/inventario/salidas", "POST", token, json=datos, exito="Salida registrada.")
+    enviar("/inventario/salidas", "POST", token, json=datos, exito="Unidades descontadas del inventario.")
     return redirect(url_for("inventario"))
 
 
 @app.post("/app/inventario/entrada")
 @login_required
-@requiere_rol("REGISTRO")
+@requiere_rol("inventario")
 def registrar_entrada(user, token):
     datos = {"tipo_sanguineo": request.form.get("tipo_sanguineo")}
     if request.form.get("referencia_origen"):
         datos["referencia_origen"] = request.form.get("referencia_origen", type=int)
     enviar("/inventario/entradas", "POST", token, json=datos,
-           exito=f"Entrada registrada: +1 unidad de {datos['tipo_sanguineo']}.")
+           exito=f"Se sumó 1 unidad de {datos['tipo_sanguineo']} al inventario.")
     return redirect(url_for("inventario"))
 
 
 @app.post("/app/inventario/minimo")
 @login_required
-@requiere_rol("ADMIN")
+@requiere_rol("nivel_minimo")
 def cambiar_minimo(user, token):
     tipo = request.form.get("tipo_sanguineo", "")
     if tipo not in TIPOS:
@@ -455,7 +484,7 @@ def pagina_solicitudes(user, token, seleccionada=None, nueva=None, mostrar_nueva
 
 @app.route("/app/solicitudes", methods=["GET", "POST"])
 @login_required
-@requiere_rol("SOLICITANTE")
+@requiere_rol("solicitudes")
 def solicitudes(user, token):
     if request.method == "POST":
         nueva = {campo: request.form.get(campo, "").strip()
@@ -466,7 +495,7 @@ def solicitudes(user, token):
             mensajes = {
                 "Aprobada": ("Solicitud aprobada: se asignaron las unidades.", "success"),
                 "Rechazada": (f"Solicitud rechazada: {(creada.get('motivo_rechazo') or 'sin unidades suficientes').rstrip('.')}.", "error"),
-                "Pendiente": ("El inventario no respondió; la solicitud quedó pendiente.", "error"),
+                "Pendiente": ("No se pudo revisar el inventario; la solicitud quedó pendiente.", "error"),
             }
             texto, tipo = mensajes.get(creada["estado"], ("Solicitud registrada.", "success"))
             flash(texto, tipo)
@@ -477,24 +506,24 @@ def solicitudes(user, token):
 
 @app.get("/app/solicitudes/<int:id>")
 @login_required
-@requiere_rol("SOLICITANTE")
+@requiere_rol("solicitudes")
 def solicitud(user, token, id):
     return pagina_solicitudes(user, token, seleccionada=call_api(f"/solicitudes/{id}", token=token))
 
 
 @app.post("/app/solicitudes/<int:id>/reevaluar")
 @login_required
-@requiere_rol("SOLICITANTE")
+@requiere_rol("solicitudes")
 def reevaluar_solicitud(user, token, id):
     s = enviar(f"/solicitudes/{id}/reevaluar", "POST", token)
     if s:
-        flash(f"Solicitud reevaluada: quedó {s['estado'].lower()}.", "success" if s["estado"] == "Aprobada" else "error")
+        flash(f"Se revisó de nuevo: la solicitud quedó {s['estado'].lower()}.", "success" if s["estado"] == "Aprobada" else "error")
     return redirect(url_for("solicitud", id=id))
 
 
 @app.post("/app/solicitudes/<int:id>/cancelar")
 @login_required
-@requiere_rol("SOLICITANTE")
+@requiere_rol("solicitudes")
 def cancelar_solicitud(user, token, id):
     enviar(f"/solicitudes/{id}/cancelar", "PATCH", token, exito="Solicitud cancelada.")
     return redirect(url_for("solicitud", id=id))
@@ -503,7 +532,7 @@ def cancelar_solicitud(user, token, id):
 # alertas: CU-10 y CU-11
 @app.get("/app/alertas")
 @login_required
-@requiere_rol("ADMIN")
+@requiere_rol("alertas")
 def alertas(user, token):
     vista = "historial" if request.args.get("vista") == "historial" else "abiertas"
     tipo = request.args.get("tipo_sanguineo", "")
@@ -515,7 +544,7 @@ def alertas(user, token):
 
 @app.post("/app/alertas/<int:id>/atender")
 @login_required
-@requiere_rol("ADMIN")
+@requiere_rol("alertas")
 def atender_alerta(user, token, id):
     enviar(f"/alertas/{id}/atender", "PATCH", token,
            json={"observacion": request.form.get("observacion", "").strip()},
@@ -526,7 +555,7 @@ def atender_alerta(user, token, id):
 # prueba manual de lo que el inventario hace solo
 @app.post("/app/alertas/evaluar")
 @login_required
-@requiere_rol("ADMIN")
+@requiere_rol("alertas")
 def evaluar_alerta(user, token):
     datos = {
         "tipo_sanguineo": request.form.get("tipo_sanguineo"),
@@ -535,7 +564,9 @@ def evaluar_alerta(user, token):
     }
     resultado = enviar("/alertas/evaluar", "POST", token, json=datos)
     if resultado:
-        flash(f"Evaluación hecha: alerta {resultado['accion'].replace('_', ' ')}.", "success")
+        textos = {"creada": "se abrió una alerta nueva", "actualizada": "se actualizó la alerta abierta",
+                  "resuelta": "la alerta quedó resuelta", "sin_cambios": "el tipo está bien, no hace falta alerta"}
+        flash(f"Revisión de {datos['tipo_sanguineo']}: {textos.get(resultado['accion'], resultado['accion'])}.", "success")
     return redirect(url_for("alertas"))
 
 
@@ -544,7 +575,7 @@ def evaluar_alerta(user, token):
 @login_required
 def acerca(user, token):
     estado = {}
-    for servicio in SERVICIOS:
+    for servicio in (SERVICIOS if puede(user, "estado") else []):
         try:
             call_api(f"/{servicio}/salud")
             estado[servicio] = True

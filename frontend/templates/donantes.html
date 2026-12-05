@@ -4,7 +4,7 @@
 {% block content %}
 <header class="cabecera">
   <div>
-    <span class="cabecera-sobre">CU-01 a CU-04</span>
+    <span class="cabecera-sobre">Registro</span>
     <h1>Donantes</h1>
     <p>{{ rows | length }} en la lista · {{ rows | selectattr("estado", "equalto", "Activo") | list | length }} activos</p>
   </div>
@@ -88,7 +88,7 @@
           <label>Correo <input name="correo" type="email" value="{{ nuevo.correo }}" maxlength="100" required></label>
           <label class="campo-ancho">Dirección <input name="direccion" value="{{ nuevo.direccion }}" maxlength="150" required></label>
         </div>
-        <p class="nota">Debe tener entre 18 y 65 años (RN-03). Todos los campos son obligatorios.</p>
+        <p class="nota">El donante debe tener entre 18 y 65 años. Todos los campos son obligatorios.</p>
         <div class="botones">
           <a href="{{ url_for('donantes', **filtros) }}" class="boton secundario">Cancelar</a>
           <button class="boton" type="submit">Registrar donante</button>
@@ -127,9 +127,9 @@
           <label class="campo-ancho">Observaciones <input name="observaciones" maxlength="200" placeholder="Opcional"></label>
         </div>
         {% if d.estado != "Activo" %}
-          <p class="nota aviso">El donante está inactivo y no puede donar (RN-05). Cámbielo a Activo para registrar una donación.</p>
+          <p class="nota aviso">Este donante está inactivo. Actívelo en "Actualizar datos" para poder registrar su donación.</p>
         {% else %}
-          <p class="nota">Cada donación suma 1 unidad al inventario de su tipo (RN-07). Deben pasar 90 días entre donaciones (RN-04).</p>
+          <p class="nota">La donación suma una unidad al inventario. Entre una donación y otra deben pasar al menos 90 días.</p>
         {% endif %}
         <div class="botones"><button class="boton" type="submit" {{ 'disabled' if d.estado != "Activo" }}>{{ icono("gota") }} Registrar donación</button></div>
       </form>
@@ -147,7 +147,7 @@
           {% endfor %}
         </ol>
       {% else %}
-        {{ vacio("Sin donaciones todavía", "Cada donación suma 1 unidad al inventario de su tipo.") }}
+        {{ vacio("Sin donaciones todavía", "Las donaciones que registre aparecerán aquí.") }}
       {% endif %}
     </section>
 
@@ -167,14 +167,14 @@
             <select name="tipo_sanguineo" {{ 'disabled' if donaciones }}>{% for t in TIPOS %}<option {{ 'selected' if d.tipo_sanguineo == t }}>{{ t }}</option>{% endfor %}</select>
           </label>
         </div>
-        {% if donaciones %}<p class="nota">El tipo sanguíneo no se puede cambiar porque ya tiene donaciones (RN-06).</p>{% endif %}
+        {% if donaciones %}<p class="nota">El tipo de sangre ya no se puede cambiar porque el donante tiene donaciones registradas.</p>{% endif %}
         <div class="botones"><button class="boton secundario" type="submit">Guardar cambios</button></div>
       </form>
     </section>
 
     {% else %}
     <section class="tarjeta">
-      {{ vacio("Ningún donante seleccionado", "Elija una fila de la lista para ver sus datos, actualizarlos o registrar una donación.", "donantes") }}
+      {{ vacio("Ningún donante seleccionado", "Elija a una persona de la lista para ver sus datos o registrar una donación.", "donantes") }}
     </section>
     {% endif %}
   </aside>

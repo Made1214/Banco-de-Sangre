@@ -8,47 +8,53 @@
       <span class="marca-logo">{{ icono("gota") }}</span>
       <span>
         <span class="marca-nombre">Banco de Sangre</span>
-        <span class="marca-sub">Universidad Tecnológica de Panamá · FISC</span>
+        <span class="marca-sub">Universidad Tecnológica de Panamá</span>
       </span>
     </div>
 
     <div class="login-mensaje">
       <h1>Cada unidad<br>cuenta.</h1>
-      <p>Registro de donantes, inventario por tipo sanguíneo, solicitudes compatibles y alertas de existencias bajas, en un solo lugar.</p>
+      <p>Registre donaciones, revise las existencias de cada tipo de sangre y responda a tiempo las solicitudes de los hospitales.</p>
     </div>
 
     <ul class="login-modulos">
       <li>{{ icono("donantes") }}<span><b>Donantes</b>Registro y donaciones</span></li>
-      <li>{{ icono("inventario") }}<span><b>Inventario</b>Existencias por tipo</span></li>
-      <li>{{ icono("solicitudes") }}<span><b>Solicitudes</b>Compatibilidad automática</span></li>
-      <li>{{ icono("alertas") }}<span><b>Alertas</b>Aviso bajo el mínimo</span></li>
+      <li>{{ icono("inventario") }}<span><b>Inventario</b>Unidades por tipo</span></li>
+      <li>{{ icono("solicitudes") }}<span><b>Solicitudes</b>Asignación compatible</span></li>
+      <li>{{ icono("alertas") }}<span><b>Alertas</b>Aviso de existencias bajas</span></li>
     </ul>
 
-    <p class="login-pie">Proyecto de Lenguajes de Programación · Microservicios con FastAPI</p>
+    <p class="login-pie">Banco de Sangre · Ciudad de Panamá</p>
   </section>
 
   <section class="login-formulario">
     <div class="caja-login">
-      <h2>Iniciar sesión</h2>
-      <p class="nota">Entre con su usuario del banco de sangre.</p>
+      <h2>Bienvenido</h2>
+      <p class="nota">Inicie sesión para continuar.</p>
       {% include "_mensajes.html" %}
       <form method="post" class="formulario">
         <!-- CSRF une el formulario con la sesion del navegador -->
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <label>Usuario
-          <input name="username" value="{{ username }}" autocomplete="username" required maxlength="50" placeholder="Ej. registro" autofocus>
+          <input name="username" value="{{ username }}" autocomplete="username" required maxlength="50" placeholder="Su usuario" {{ 'autofocus' if not username }}>
         </label>
         <label>Contraseña
-          <input name="password" type="password" autocomplete="current-password" required maxlength="1024" placeholder="Su contraseña">
+          {# el boton del ojo cambia el campo entre password y text para poder ver lo escrito #}
+          <span class="campo-clave">
+            <input name="password" type="password" autocomplete="current-password" required maxlength="1024" placeholder="Su contraseña" {{ 'autofocus' if username }}>
+            <button type="button" class="ver-clave" aria-label="Mostrar contraseña" title="Mostrar contraseña"
+                    onclick="const campo = this.previousElementSibling;
+                             const ver = campo.type === 'password';
+                             campo.type = ver ? 'text' : 'password';
+                             this.classList.toggle('visible', ver);
+                             this.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
+                             this.title = this.getAttribute('aria-label');">
+              {{ icono("ojo", "abierto") }}{{ icono("ojo_cerrado", "cerrado") }}
+            </button>
+          </span>
         </label>
         <button class="boton ancho" type="submit">Entrar {{ icono("flecha") }}</button>
       </form>
-      <div class="login-roles">
-        <span class="login-roles-titulo">Usuarios por rol</span>
-        <div><code>registro</code><span>Donantes e inventario</span></div>
-        <div><code>admin</code><span>Inventario y alertas</span></div>
-        <div><code>solicitante</code><span>Solicitudes de sangre</span></div>
-      </div>
     </div>
   </section>
 </div>

@@ -16,21 +16,21 @@
       <span class="marca-logo">{{ icono("gota") }}</span>
       <span>
         <span class="marca-nombre">Banco de Sangre</span>
-        <span class="marca-sub">UTP · FISC</span>
+        <span class="marca-sub">Gestión de donaciones</span>
       </span>
     </a>
 
     <nav class="menu" aria-label="Secciones">
       <span class="menu-titulo">Menú</span>
       {# solo se muestran las opciones del rol de la sesion #}
-      {% for endpoint, texto, nombre_icono, roles in MENU if user.roles | select("in", roles) | list %}
+      {% for endpoint, texto, nombre_icono in MENU if puede(user, endpoint) %}
         {% set activo = request.path.startswith("/app/" ~ endpoint) %}
         <a href="{{ url_for(endpoint) }}" class="{{ 'activo' if activo }}" {% if activo %}aria-current="page"{% endif %}>
           {{ icono(nombre_icono) }} {{ texto }}
         </a>
       {% endfor %}
-      <span class="menu-titulo">Sistema</span>
-      <a href="{{ url_for('acerca') }}" class="{{ 'activo' if request.endpoint == 'acerca' }}" {% if request.endpoint == 'acerca' %}aria-current="page"{% endif %}>{{ icono("acerca") }} Acerca y API</a>
+      <span class="menu-titulo">Ayuda</span>
+      <a href="{{ url_for('acerca') }}" class="{{ 'activo' if request.endpoint == 'acerca' }}" {% if request.endpoint == 'acerca' %}aria-current="page"{% endif %}>{{ icono("acerca") }} Acerca del sistema</a>
     </nav>
 
     <div class="tarjeta-usuario">

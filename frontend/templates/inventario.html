@@ -2,13 +2,12 @@
 {% from "macros.html" import icono, pildora, gota, chip_tipo, barra, vacio, csrf %}
 {% block title %}Inventario{% endblock %}
 {% block content %}
-{% set es_admin = "ADMIN" in user.roles %}
-{% set es_registro = "REGISTRO" in user.roles %}
+{% set cambia_minimo = puede(user, "nivel_minimo") %}
 <header class="cabecera">
   <div>
-    <span class="cabecera-sobre">CU-05 a CU-07</span>
+    <span class="cabecera-sobre">Existencias</span>
     <h1>Inventario</h1>
-    <p>Existencias por tipo sanguíneo y movimientos de unidades.</p>
+    <p>Unidades disponibles de cada tipo de sangre y todo lo que entra y sale.</p>
   </div>
   <div class="acciones">
     <a href="{{ url_for('inventario') }}" class="boton secundario">{{ icono("refrescar") }} Actualizar</a>
@@ -19,7 +18,7 @@
   <div class="tarjeta-cabecera">
     <div>
       <h2>Existencias</h2>
-      <p class="nota">{{ existencias | sum(attribute="cantidad_disponible") }} unidades en total{% if es_admin %} · el administrador puede cambiar el nivel mínimo (CU-07){% endif %}</p>
+      <p class="nota">{{ existencias | sum(attribute="cantidad_disponible") }} unidades en total{% if cambia_minimo %} · puede ajustar el mínimo de cada tipo{% endif %}</p>
     </div>
   </div>
   <div class="tabla-caja">
@@ -33,7 +32,7 @@
           <td><b class="numero">{{ e.cantidad_disponible }}</b></td>
           <td class="col-nivel">{{ barra(e.cantidad_disponible, e.nivel_minimo) }}</td>
           <td>
-            {% if es_admin %}
+            {% if cambia_minimo %}
               <form method="post" action="{{ url_for('cambiar_minimo') }}" class="en-linea">
                 {{ csrf() }}
                 <input type="hidden" name="tipo_sanguineo" value="{{ e.tipo_sanguineo }}">
@@ -51,9 +50,9 @@
   </div>
 </section>
 
-<div class="dos-paneles {{ 'una-columna' if not es_registro }}">
+<div class="dos-paneles">
   <section class="tarjeta sin-relleno">
-    <div class="tarjeta-cabecera"><h2>Movimientos</h2><span class="nota">Últimos 50 (CU-05)</span></div>
+    <div class="tarjeta-cabecera"><h2>Movimientos</h2><span class="nota">Últimos 50 movimientos</span></div>
     <form method="get" action="{{ url_for('inventario') }}" class="filtros">
       <label>Tipo
         <select name="tipo_sanguineo"><option value="">Todos</option>{% for t in TIPOS %}<option {{ 'selected' if filtros.tipo_sanguineo == t }}>{{ t }}</option>{% endfor %}</select>
@@ -87,10 +86,9 @@
     </div>
   </section>
 
-  {% if es_registro %}
   <aside class="panel-lateral">
     <section class="tarjeta">
-      <h3>{{ icono("salida", "titulo-icono rojo") }} Registrar salida</h3>
+      <h3>{{ icono("salida", "titulo-icono rojo") }} Sacar unidades</h3>
       <form method="post" action="{{ url_for('registrar_salida') }}" class="formulario">
         {{ csrf() }}
         <div class="campos dos">
@@ -103,12 +101,12 @@
           <label>Cantidad <input name="cantidad" type="number" min="1" value="1" required></label>
           <label>ID de solicitud <input name="referencia_origen" type="number" min="1" placeholder="Opcional"></label>
         </div>
-        <p class="nota">Si no hay unidades suficientes, la salida no se registra (CU-06). Las solicitudes aprobadas ya generan su salida solas.</p>
+        <p class="nota">Para unidades vencidas o dañadas. Si no hay suficientes no se descuenta nada. Las solicitudes aprobadas descuentan sus unidades solas.</p>
         <div class="botones"><button class="boton" type="submit">Registrar salida</button></div>
       </form>
     </section>
     <section class="tarjeta">
-      <h3>{{ icono("entrada", "titulo-icono verde") }} Registrar entrada</h3>
+      <h3>{{ icono("entrada", "titulo-icono verde") }} Entrada manual</h3>
       <form method="post" action="{{ url_for('registrar_entrada') }}" class="formulario">
         {{ csrf() }}
         <div class="campos dos">
@@ -117,11 +115,10 @@
           </label>
           <label>ID de donación <input name="referencia_origen" type="number" min="1" placeholder="Opcional"></label>
         </div>
-        <p class="nota">Cada entrada suma 1 unidad (RN-07). Las donaciones registradas en Donantes ya generan su entrada sola.</p>
+        <p class="nota">Solo para correcciones: cada donación registrada ya suma su unidad.</p>
         <div class="botones"><button class="boton secundario" type="submit">Registrar entrada</button></div>
       </form>
     </section>
   </aside>
-  {% endif %}
 </div>
 {% endblock %}

@@ -4,9 +4,9 @@
 {% block content %}
 <header class="cabecera">
   <div>
-    <span class="cabecera-sobre">CU-08 y CU-09</span>
+    <span class="cabecera-sobre">Hospitales</span>
     <h1>Solicitudes de sangre</h1>
-    <p>Se aprueban si hay unidades compatibles, se rechazan si no alcanzan y quedan pendientes si el inventario no responde.</p>
+    <p>Cada solicitud se revisa al momento: si hay sangre compatible se aprueba y las unidades se descuentan del inventario.</p>
   </div>
   <div class="acciones">
     <a href="{{ url_for('solicitudes', nueva=1, **filtros) }}" class="boton">{{ icono("mas") }} Nueva solicitud</a>
@@ -40,7 +40,7 @@
     </form>
     <div class="tabla-caja">
       <table>
-        <thead><tr><th>Receptor</th><th>Tipo</th><th>Unid.</th><th>Prioridad</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Paciente</th><th>Tipo</th><th>Unid.</th><th>Prioridad</th><th>Estado</th></tr></thead>
         <tbody>
           {% for s in rows %}
           <tr class="clic {{ 'elegida' if seleccionada and seleccionada.id_solicitud == s.id_solicitud }}">
@@ -72,8 +72,8 @@
       <form method="post" action="{{ url_for('solicitudes') }}" class="formulario">
         {{ csrf() }}
         <div class="campos dos">
-          <label class="campo-ancho">Nombre del receptor <input name="nombre_receptor" value="{{ nueva.nombre_receptor }}" minlength="3" maxlength="120" required></label>
-          <label>Tipo del receptor
+          <label class="campo-ancho">Nombre del paciente <input name="nombre_receptor" value="{{ nueva.nombre_receptor }}" minlength="3" maxlength="120" required></label>
+          <label>Tipo de sangre
             <select name="tipo_sanguineo_receptor">{% for t in TIPOS %}<option {{ 'selected' if nueva.tipo_sanguineo_receptor == t }}>{{ t }}</option>{% endfor %}</select>
           </label>
           <label>Unidades <input name="cantidad_unidades" type="number" min="1" max="100" value="{{ nueva.cantidad_unidades or 1 }}" required></label>
@@ -82,7 +82,7 @@
           </label>
           <label>Solicitante <input name="solicitante" value="{{ nueva.solicitante }}" minlength="3" maxlength="120" placeholder="Hospital o médico" required></label>
         </div>
-        <p class="nota">Se asignan unidades compatibles con el receptor, primero las de su mismo tipo (RN-08, RN-09).</p>
+        <p class="nota">Se asignan unidades compatibles con el paciente, primero las de su mismo tipo de sangre.</p>
         <div class="botones">
           <a href="{{ url_for('solicitudes', **filtros) }}" class="boton secundario">Cancelar</a>
           <button class="boton" type="submit">Registrar solicitud</button>
@@ -118,10 +118,10 @@
       {% elif s.estado == "Rechazada" %}
         <div class="recuadro critico"><b>Motivo del rechazo:</b> {{ s.motivo_rechazo or "Sin unidades compatibles suficientes." }}</div>
       {% elif s.estado == "Pendiente" %}
-        <div class="recuadro aviso">El inventario no respondió al evaluarla. Puede reevaluarla ahora o cancelarla.</div>
+        <div class="recuadro aviso">No se pudo revisar el inventario cuando llegó. Puede intentarlo de nuevo o cancelarla.</div>
         <div class="botones">
           <form method="post" action="{{ url_for('cancelar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton secundario" type="submit">Cancelar solicitud</button></form>
-          <form method="post" action="{{ url_for('reevaluar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton" type="submit">{{ icono("refrescar") }} Reevaluar</button></form>
+          <form method="post" action="{{ url_for('reevaluar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton" type="submit">{{ icono("refrescar") }} Intentar de nuevo</button></form>
         </div>
       {% else %}
         <div class="recuadro neutro">La solicitud fue cancelada.</div>
@@ -130,7 +130,7 @@
 
     {% else %}
     <section class="tarjeta">
-      {{ vacio("Ninguna solicitud seleccionada", "Elija una fila para ver las unidades asignadas o el motivo del rechazo.", "solicitudes") }}
+      {{ vacio("Ninguna solicitud seleccionada", "Elija una solicitud para ver las unidades asignadas o por qué no se aprobó.", "solicitudes") }}
     </section>
     {% endif %}
   </aside>

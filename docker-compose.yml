@@ -113,6 +113,15 @@ services:
       postgres:
         condition: service_healthy
 
+  # frontend en Flask: arma las paginas y llama a la API por el gateway
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      TZ: America/Panama
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:?falta en el archivo .env}
+      API_URL: http://gateway
+
   # el gateway es el unico con puerto hacia afuera (RF-23, RNF-08)
   gateway:
     image: nginx:1.27-alpine
@@ -121,14 +130,13 @@ services:
       - "${GATEWAY_PORT:-80}:80"
     volumes:
       - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      # la web de apoyo se sirve desde esta carpeta
-      - ./gateway/web:/usr/share/nginx/html:ro
     depends_on:
       - donantes
       - inventario
       - solicitudes
       - alertas
       - usuarios
+      - frontend
 
 # aqui quedan los datos aunque se borren los contenedores
 volumes:

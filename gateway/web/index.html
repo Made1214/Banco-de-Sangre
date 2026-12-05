@@ -7,7 +7,29 @@
   <link rel="stylesheet" href="/css/estilos.css">
 </head>
 <body>
-<div class="app">
+
+<!-- inicio de sesion: el servicio de usuarios devuelve el token JWT -->
+<div class="pantalla-login" id="pantalla-login" hidden>
+  <form class="tarjeta caja-login" onsubmit="iniciarSesion(event)">
+    <div class="marca">
+      <span class="marca-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.5 4.6 6 8 6 11a6 6 0 0 1-12 0c0-3 2.5-6.4 6-11z" fill="white"/></svg>
+      </span>
+      <div>
+        <div class="marca-nombre">Banco de Sangre</div>
+        <div class="marca-sub">UTP · FISC</div>
+      </div>
+    </div>
+    <h1>Iniciar sesión</h1>
+    <div class="mensaje" id="msg-login" role="status"></div>
+    <label>Usuario <input name="usuario" autocomplete="username" required></label>
+    <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required></label>
+    <button type="submit" id="boton-entrar">Entrar</button>
+    <p class="nota">Usuarios: registro, admin y solicitante. Cada uno ve solo las opciones de su rol.</p>
+  </form>
+</div>
+
+<div class="app" id="app" hidden>
 
   <aside class="lateral">
     <div class="marca">
@@ -45,16 +67,12 @@
       </button>
     </nav>
 
-    <!-- selector de rol: solo filtra lo que se ve, no es inicio de sesion -->
-    <div class="ver-como">
-      <label for="selector-rol" class="lateral-titulo">Ver como</label>
-      <select id="selector-rol" onchange="cambiarRol(this.value)">
-        <option value="todos">Todos los actores</option>
-        <option value="registro">Personal de registro</option>
-        <option value="admin">Administrador</option>
-        <option value="solicitante">Personal solicitante</option>
-      </select>
-      <p class="nota" id="nota-rol">Vista por rol según los casos de uso. No es inicio de sesión ni restringe el acceso a la API.</p>
+    <!-- usuario de la sesion; el menu se filtra con su rol y la api revisa el mismo rol -->
+    <div class="sesion">
+      <span class="lateral-titulo">Sesión</span>
+      <b id="sesion-nombre"></b>
+      <span class="nota" id="sesion-usuario"></span>
+      <button class="secundario pequeno" onclick="cerrarSesion()">Cerrar sesión</button>
     </div>
 
     <div class="lateral-pie">
@@ -93,7 +111,7 @@
 
       <section class="indicadores" id="indicadores" aria-label="Indicadores"></section>
 
-      <section class="tarjeta">
+      <section class="tarjeta" data-roles="registro admin">
         <div class="tarjeta-cabecera">
           <h2>Existencias por tipo sanguíneo</h2>
           <div class="leyenda">
@@ -106,15 +124,15 @@
         <div id="inicio-tipos"></div>
       </section>
 
-      <div class="rejilla">
-        <section class="tarjeta">
+      <div class="rejilla" data-roles="admin solicitante">
+        <section class="tarjeta" data-roles="admin">
           <div class="tarjeta-cabecera">
             <h2>Alertas abiertas</h2>
             <a href="#" data-roles="admin" onclick="mostrarSeccion('alertas'); return false;">Ver todas →</a>
           </div>
           <div id="inicio-alertas"></div>
         </section>
-        <section class="tarjeta">
+        <section class="tarjeta" data-roles="solicitante">
           <div class="tarjeta-cabecera">
             <h2>Solicitudes recientes</h2>
             <a href="#" data-roles="solicitante" onclick="mostrarSeccion('solicitudes'); return false;">Ver todas →</a>
@@ -472,7 +490,7 @@
           <h2>Microservicios</h2>
           <button class="secundario pequeno" onclick="revisarServicios()">Volver a revisar</button>
         </div>
-        <p class="nota">Desplegado con Docker Compose: 4 microservicios FastAPI con PostgreSQL. Todas las peticiones entran por el API Gateway (Nginx) y se reenvían al servicio que corresponde.</p>
+        <p class="nota">Desplegado con Docker Compose: 5 microservicios FastAPI con PostgreSQL. Todas las peticiones entran por el API Gateway (Nginx) y se reenvían al servicio que corresponde.</p>
         <div class="servicios">
           <div class="tarjeta">
             <div class="tarjeta-cabecera"><h3>Donantes</h3><span id="estado-donantes"></span></div>
@@ -494,6 +512,11 @@
             <span class="mono debil">/alertas</span>
             <a href="/alertas/docs">Documentación (Swagger)</a>
           </div>
+          <div class="tarjeta">
+            <div class="tarjeta-cabecera"><h3>Usuarios</h3><span id="estado-usuarios"></span></div>
+            <span class="mono debil">/usuarios</span>
+            <a href="/usuarios/docs">Documentación (Swagger)</a>
+          </div>
         </div>
       </section>
     </div>
@@ -507,6 +530,7 @@
   <script src="/js/inventario.js"></script>
   <script src="/js/solicitudes.js"></script>
   <script src="/js/alertas.js"></script>
+  <script src="/js/sesion.js"></script>
   <script src="/js/inicio.js"></script>
 
 </body>

@@ -22,6 +22,7 @@
 * { box-sizing: border-box; }
 
 [hidden] { display: none !important; }
+body[data-rol="admin"] .rejilla, body[data-rol="solicitante"] .rejilla { grid-template-columns: minmax(0, 1fr); }
 body[data-rol="admin"] #seccion-inventario .dos-paneles { grid-template-columns: minmax(0, 1fr); }
 
 body {
@@ -88,11 +89,11 @@ h1, h2, h3 { margin: 0; }
 }
 .menu .contador:empty { display: none; }
 
-.ver-como { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
-.ver-como .lateral-titulo { padding-bottom: 0; }
-.ver-como select { width: 100%; }
-.ver-como .nota { margin: 0; padding: 0 2px; font-size: 11px; }
-/* vista por rol: oculta lo que no le toca al actor elegido */
+.sesion { display: flex; flex-direction: column; gap: 4px; padding: 0 12px; }
+.sesion .lateral-titulo { padding: 0 0 2px; }
+.sesion .nota { font-size: 12px; }
+.sesion button { margin-top: 8px; }
+/* vista por rol: oculta lo que no le toca al rol de la sesion */
 body[data-rol="registro"] [data-roles]:not([data-roles~="registro"]),
 body[data-rol="admin"] [data-roles]:not([data-roles~="admin"]),
 body[data-rol="solicitante"] [data-roles]:not([data-roles~="solicitante"]) { display: none !important; }
@@ -405,6 +406,16 @@ td.vacio { text-align: center; color: var(--texto-2); padding: 32px 20px; }
 .integrantes { margin: 0; padding-left: 18px; line-height: 1.8; }
 
 details summary { cursor: pointer; font-weight: 600; }
+
+.pantalla-login {
+  min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+}
+.caja-login { width: 100%; max-width: 380px; gap: 16px; padding: 28px; }
+.caja-login .marca { padding: 0; }
+.caja-login h1 { font-size: 22px; }
+.caja-login input { width: 100%; }
 
 @media (max-width: 1100px) {
   .dos-paneles { grid-template-columns: minmax(0, 1fr); }

@@ -1,8 +1,12 @@
 const TIPOS_SANGUINEOS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
-// todas las peticiones pasan por el gateway
+// todas las peticiones pasan por el gateway y llevan el token de la sesion
 async function llamarApi(metodo, ruta, cuerpo) {
   const opciones = { method: metodo, headers: {} };
+  const token = sessionStorage.getItem("token");
+  if (token) {
+    opciones.headers["Authorization"] = "Bearer " + token;
+  }
   if (cuerpo !== undefined) {
     opciones.headers["Content-Type"] = "application/json";
     opciones.body = JSON.stringify(cuerpo);
@@ -21,6 +25,11 @@ async function llamarApi(metodo, ruta, cuerpo) {
   try {
     datos = await respuesta.json();
   } catch (error) {
+  }
+
+  // 401 con token: la sesion vencio, se vuelve al login
+  if (respuesta.status === 401 && token) {
+    cerrarSesion("La sesión venció. Inicie sesión otra vez.");
   }
 
   if (!respuesta.ok) {

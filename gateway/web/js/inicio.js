@@ -17,7 +17,7 @@ function mostrarSeccion(nombre) {
   CARGAR_SECCION[nombre]();
 }
 
-const SERVICIOS = ["donantes", "inventario", "solicitudes", "alertas"];
+const SERVICIOS = ["donantes", "inventario", "solicitudes", "alertas", "usuarios"];
 
 // consulta /salud de cada servicio
 async function revisarServicios() {
@@ -51,19 +51,25 @@ async function cargarInicio() {
   document.getElementById("fecha-hoy").textContent = "Resumen del banco · "
     + new Date().toLocaleDateString("es-PA", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   revisarServicios();
-  contarAlertasActivas();
+  if (rolActual() === "admin") {
+    contarAlertasActivas();
+  }
 
   ["inicio-tipos", "inicio-alertas", "inicio-solicitudes"].forEach(id => {
     document.getElementById(id).innerHTML = textoCargando("Cargando...");
   });
 
+  // solo se consulta lo que el rol puede ver; lo demas queda undefined y no se muestra
+  const rol = rolActual();
+  const pedir = (roles, ruta) => roles.includes(rol) ? intentarApi("GET", ruta) : undefined;
+
   const hoy = fechaDeHoy();
   const [donantes, existencias, alertas, solicitudesHoy, recientes] = await Promise.all([
-    intentarApi("GET", "/donantes?limit=1000"),
-    intentarApi("GET", "/inventario"),
-    intentarApi("GET", "/alertas?limit=1000"),
-    intentarApi("GET", "/solicitudes" + armarConsulta({ desde: hoy, hasta: hoy, limit: 1000 })),
-    intentarApi("GET", "/solicitudes?limit=5")
+    pedir(["registro"], "/donantes?limit=1000"),
+    pedir(["registro", "admin"], "/inventario"),
+    pedir(["admin"], "/alertas?limit=1000"),
+    pedir(["solicitante"], "/solicitudes" + armarConsulta({ desde: hoy, hasta: hoy, limit: 1000 })),
+    pedir(["solicitante"], "/solicitudes?limit=5")
   ]);
 
   mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy);
@@ -81,6 +87,7 @@ function indicador(titulo, valor, detalle, critico) {
     </div>`;
 }
 
+// undefined: el rol no ve ese dato. null: el servicio no respondio
 function mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy) {
   const noDisponible = "Servicio no disponible";
   const tarjetas = [];
@@ -88,7 +95,7 @@ function mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy) {
   if (donantes) {
     const activos = donantes.filter(d => d.estado === "Activo").length;
     tarjetas.push(indicador("Donantes activos", activos, donantes.length + " registrados en total"));
-  } else {
+  } else if (donantes === null) {
     tarjetas.push(indicador("Donantes activos", "—", noDisponible));
   }
 
@@ -97,7 +104,7 @@ function mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy) {
     const bajos = existencias.filter(e => e.cantidad_disponible < e.nivel_minimo).length;
     tarjetas.push(indicador("Unidades disponibles", total,
       bajos === 0 ? "Todos los tipos sobre el mínimo" : bajos + " de " + existencias.length + " tipos bajo el mínimo"));
-  } else {
+  } else if (existencias === null) {
     tarjetas.push(indicador("Unidades disponibles", "—", noDisponible));
   }
 
@@ -106,7 +113,7 @@ function mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy) {
     const atendidas = alertas.length - activas.length;
     tarjetas.push(indicador("Alertas sin atender", activas.length,
       atendidas + " atendidas, en espera de reposición", activas.length > 0));
-  } else {
+  } else if (alertas === null) {
     tarjetas.push(indicador("Alertas sin atender", "—", noDisponible));
   }
 
@@ -114,7 +121,7 @@ function mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy) {
     const contar = estado => solicitudesHoy.filter(s => s.estado === estado).length;
     tarjetas.push(indicador("Solicitudes de hoy", solicitudesHoy.length,
       contar("Aprobada") + " aprobadas · " + contar("Rechazada") + " rechazadas · " + contar("Pendiente") + " pendientes"));
-  } else {
+  } else if (solicitudesHoy === null) {
     tarjetas.push(indicador("Solicitudes de hoy", "—", noDisponible));
   }
 
@@ -123,6 +130,9 @@ function mostrarIndicadores(donantes, existencias, alertas, solicitudesHoy) {
 
 function mostrarTiposInicio(existencias) {
   const caja = document.getElementById("inicio-tipos");
+  if (existencias === undefined) {
+    return;
+  }
   if (existencias === null) {
     caja.innerHTML = bloqueServicioCaido("inventario", "cargarInicio()");
     return;
@@ -144,6 +154,9 @@ function mostrarTiposInicio(existencias) {
 
 function mostrarAlertasInicio(alertas) {
   const caja = document.getElementById("inicio-alertas");
+  if (alertas === undefined) {
+    return;
+  }
   if (alertas === null) {
     caja.innerHTML = bloqueServicioCaido("alertas", "cargarInicio()");
     return;
@@ -169,6 +182,9 @@ function mostrarAlertasInicio(alertas) {
 
 function mostrarSolicitudesInicio(solicitudes) {
   const caja = document.getElementById("inicio-solicitudes");
+  if (solicitudes === undefined) {
+    return;
+  }
   if (solicitudes === null) {
     caja.innerHTML = bloqueServicioCaido("solicitudes", "cargarInicio()");
     return;
@@ -188,21 +204,11 @@ function mostrarSolicitudesInicio(solicitudes) {
     </div>`).join("");
 }
 
-const SECCION_POR_DEFECTO = { registro: "donantes", admin: "inventario", solicitante: "solicitudes" };
-
-// solo cambia lo que se ve, no es un login
-function cambiarRol(rol) {
-  document.body.dataset.rol = rol;
-  localStorage.setItem("rol", rol);
-  const abierta = document.querySelector(".seccion.visible");
-  if (abierta && abierta.offsetParent === null) {
-    mostrarSeccion(SECCION_POR_DEFECTO[rol] || "inicio");
-  }
-}
-
-// al abrir la pagina
+// al abrir la pagina: si ya hay sesion se entra directo, si no se pide el login
 llenarSelectsDeTipos();
-const rolGuardado = localStorage.getItem("rol") || "todos";
-document.getElementById("selector-rol").value = rolGuardado;
-document.body.dataset.rol = rolGuardado;
-mostrarSeccion("inicio");
+localStorage.removeItem("rol");
+if (sessionStorage.getItem("token")) {
+  entrar();
+} else {
+  cerrarSesion();
+}

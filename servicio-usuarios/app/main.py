@@ -1,5 +1,6 @@
 # Servicio de usuarios (puerto 8005, base usuarios_db)
-# Guarda los usuarios del sistema con su rol y emite el token JWT al iniciar sesion.
+# Sigue el usuario-service visto en clase: Argon2id para las contraseñas y JWT
+# para la sesion (security/), rutas /api/auth/login y /api/auth/me (routers/auth.py).
 # Los otros cuatro servicios no le preguntan nada: validan el token por su cuenta.
 
 import logging
@@ -13,7 +14,8 @@ from fastapi.responses import JSONResponse
 
 from app.database import database
 from app.datos_iniciales import crear_usuarios_iniciales
-from app.routers import salud, usuarios
+from app.routers import auth, salud
+from app.security.jwt import get_jwt_settings
 
 # logs en consola y en logs/app.log
 Path("logs").mkdir(exist_ok=True)
@@ -27,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # revisa JWT_SECRET_KEY antes de aceptar peticiones
+    get_jwt_settings()
     await database.connect()
     logger.info("Conectado a la base de datos")
     await crear_usuarios_iniciales()
@@ -39,7 +43,7 @@ async def lifespan(app: FastAPI):
 # docs con el prefijo del servicio para abrirlas desde el gateway (RNF-10)
 app = FastAPI(
     title="Servicio de usuarios",
-    description="Inicio de sesión y emisión de tokens JWT",
+    description="Autenticación con Argon2id y JWT. Base exclusiva: usuarios_db.",
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/usuarios/docs",
@@ -77,6 +81,8 @@ def traducir_error(error: dict) -> str:
         return "No puede estar vacío."
     if tipo == "string_too_long":
         return f"Debe tener como máximo {error['ctx']['max_length']} caracteres."
+    if tipo == "extra_forbidden":
+        return "Campo no permitido."
     return "Valor inválido."
 
 
@@ -90,4 +96,4 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 
 app.include_router(salud.router)
-app.include_router(usuarios.router)
+app.include_router(auth.router)

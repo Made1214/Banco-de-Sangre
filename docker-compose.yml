@@ -36,7 +36,7 @@ services:
       DATABASE_NAME: donantes_db
       DATABASE_USER: donantes_user
       DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD:?falta en el archivo .env}
-      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?falta en el archivo .env}
       # en la red interna cada servicio se encuentra por su nombre
       INVENTARIO_URL: http://inventario:8002
     depends_on:
@@ -53,7 +53,7 @@ services:
       DATABASE_NAME: inventario_db
       DATABASE_USER: inventario_user
       DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD:?falta en el archivo .env}
-      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?falta en el archivo .env}
       ALERTAS_URL: http://alertas:8004
       # cada cuanto se reenvian los avisos que alertas no recibio
       SEGUNDOS_ENTRE_REINTENTOS: 30
@@ -71,7 +71,7 @@ services:
       DATABASE_NAME: solicitudes_db
       DATABASE_USER: solicitudes_user
       DATABASE_PASSWORD: ${SOLICITUDES_DB_PASSWORD:?falta en el archivo .env}
-      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?falta en el archivo .env}
       INVENTARIO_URL: http://inventario:8002
     depends_on:
       postgres:
@@ -87,7 +87,7 @@ services:
       DATABASE_NAME: alertas_db
       DATABASE_USER: alertas_user
       DATABASE_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
-      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?falta en el archivo .env}
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,7 +103,8 @@ services:
       DATABASE_NAME: usuarios_db
       DATABASE_USER: usuarios_user
       DATABASE_PASSWORD: ${USUARIOS_DB_PASSWORD:?falta en el archivo .env}
-      JWT_CLAVE: ${JWT_CLAVE:?falta en el archivo .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?falta en el archivo .env}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-15}
       # contraseñas de los tres usuarios que se crean la primera vez
       CLAVE_REGISTRO: ${CLAVE_REGISTRO:?falta en el archivo .env}
       CLAVE_ADMIN: ${CLAVE_ADMIN:?falta en el archivo .env}

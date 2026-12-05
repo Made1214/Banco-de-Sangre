@@ -1,16 +1,21 @@
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Table
+from sqlalchemy import Table, Column, String, Boolean, SmallInteger, DateTime, CheckConstraint, text
+from sqlalchemy.dialects.postgresql import UUID
 
 from app.database import metadata
 
 # misma tabla que en postgres/init/sql/usuarios_db.sql
 usuarios = Table(
-    "usuario",
+    "usuarios",
     metadata,
-    Column("id_usuario", Integer, primary_key=True),
-    Column("nombre_usuario", String(30), nullable=False, unique=True),
-    Column("nombre", String(80), nullable=False),
-    Column("clave_hash", String(200), nullable=False),
-    Column("rol", String(15), nullable=False),
-    Column("activo", Boolean, nullable=False),
-    Column("fecha_registro", DateTime(timezone=True)),
+    Column("id", UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")),
+    Column("username", String(50), nullable=False, unique=True),
+    Column("email", String(150), nullable=False, unique=True),
+    Column("password_hash", String(255), nullable=False),
+    Column("activo", Boolean, nullable=False, server_default=text("true")),
+    Column("bloqueado", Boolean, nullable=False, server_default=text("false")),
+    Column("intentos_fallidos", SmallInteger, nullable=False, server_default=text("0")),
+    Column("ultimo_login", DateTime(timezone=True), nullable=True),
+    Column("creado_en", DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")),
+    Column("actualizado_en", DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")),
+    CheckConstraint("intentos_fallidos >= 0", name="ck_usuarios_intentos_fallidos"),
 )

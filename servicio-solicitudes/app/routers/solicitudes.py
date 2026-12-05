@@ -5,16 +5,19 @@ from datetime import date, timedelta
 from typing import Annotated
 
 from asyncpg.exceptions import LockNotAvailableError
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import func, select
 
 from app.clientes import inventario
 from app.database import database
 from app.models.solicitud import compatibilidad, detalles_solicitud, solicitudes
 from app.reglas import asignar_unidades
+from app.seguridad import permitir
 from app.schemas.solicitud import EstadoSolicitud, Prioridad, Solicitud, SolicitudCreate
 
-router = APIRouter(prefix="/solicitudes", tags=["solicitudes"])
+# todas las rutas de solicitudes son del personal solicitante
+router = APIRouter(prefix="/solicitudes", tags=["solicitudes"],
+                   dependencies=[Depends(permitir("solicitante"))])
 IdSolicitud = Annotated[int, Path(gt=0, description="ID positivo de la solicitud")]
 
 # si el inventario responde 409 se evalua una vez mas (CU-08, 6a)

@@ -5,17 +5,23 @@ from datetime import date, timedelta
 from typing import Annotated
 
 from asyncpg.exceptions import UniqueViolationError
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query
 from sqlalchemy import select
 
 from app.avisos import anotar_aviso, enviar_aviso_seguro
 from app.database import database
 from app.models.inventario import existencias, movimientos
+from app.seguridad import permitir
 from app.schemas.inventario import (
     EntradaCreate, Existencia, Motivo, Movimiento, NivelMinimoUpdate, SalidaCreate, TipoSanguineo,
 )
 
 router = APIRouter(prefix="/inventario", tags=["inventario"])
+
+# "sistema" es el rol de los tokens que usan los otros servicios al llamar al inventario
+REGISTRO_ADMIN_SISTEMA = Depends(permitir("registro", "admin", "sistema"))
+REGISTRO_SISTEMA = Depends(permitir("registro", "sistema"))
+SOLO_ADMIN = Depends(permitir("admin"))
 
 
 # busca si ya hay movimientos con esa referencia, para no registrarlos dos veces
@@ -38,6 +44,7 @@ async def movimientos_registrados(tipo_movimiento: str, motivo: str, referencia:
     response_model=list[Existencia],
     summary="Consultar existencias (Personal de registro y administrador)",
     description="CU-05, RF-07 y RF-10. El servicio de solicitudes también la consulta al evaluar una solicitud (CU-08).",
+    dependencies=[REGISTRO_ADMIN_SISTEMA],
 )
 async def consultar_existencias():
     query = existencias.select().order_by(existencias.c.tipo_sanguineo)
@@ -49,7 +56,8 @@ async def consultar_existencias():
     response_model=Movimiento,
     status_code=201,
     summary="Registrar entrada (Sistema)",
-    description="La llama el servicio de donantes. CU-04, RF-08.",
+    description="La llama el servicio de donantes. CU-04, RF-08. El personal de registro también puede registrar una entrada a mano desde la web.",
+    dependencies=[REGISTRO_SISTEMA],
 )
 async def registrar_entrada(datos: EntradaCreate, tareas: BackgroundTasks):
     # si ya se registro esta entrada se devuelve la misma
@@ -100,6 +108,7 @@ async def guardar_entrada(datos: EntradaCreate):
     status_code=201,
     summary="Registrar salida (Personal de registro y Sistema)",
     description="El personal de registro la usa para descartes (CU-06) y el servicio de solicitudes al aprobar una solicitud (CU-08). RF-09.",
+    dependencies=[REGISTRO_SISTEMA],
 )
 async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
     # si la solicitud ya tiene su salida se devuelve la misma, no se descuenta otra vez
@@ -167,6 +176,7 @@ async def guardar_salida(datos: SalidaCreate):
     response_model=list[Movimiento],
     summary="Historial de movimientos (Personal de registro y administrador)",
     description="CU-05, RF-11.",
+    dependencies=[REGISTRO_ADMIN_SISTEMA],
 )
 async def listar_movimientos(
     tipo_sanguineo: TipoSanguineo | None = Query(None, description="Ej. O+ (en la URL: O%2B)"),
@@ -202,6 +212,7 @@ async def listar_movimientos(
     response_model=Existencia,
     summary="Configurar nivel mínimo (Administrador)",
     description="CU-07, RF-12.",
+    dependencies=[SOLO_ADMIN],
 )
 async def cambiar_nivel_minimo(
     tipo: Annotated[TipoSanguineo, Path(description="Tipo sanguíneo, ej. O+ (en la URL: O%2B)")],

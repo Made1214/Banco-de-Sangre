@@ -3,16 +3,20 @@
 from typing import Annotated
 
 from asyncpg.exceptions import UniqueViolationError
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import func
 
 from app.database import database
 from app.models.alerta import alertas
+from app.seguridad import permitir
 from app.schemas.alerta import (
     Alerta, AtencionCreate, EvaluacionCreate, ResultadoEvaluacion, TipoSanguineo,
 )
 
 router = APIRouter(prefix="/alertas", tags=["alertas"])
+SOLO_ADMIN = Depends(permitir("admin"))
+# "sistema" es el rol del token que usa el inventario al llamar a /evaluar
+ADMIN_SISTEMA = Depends(permitir("admin", "sistema"))
 IdAlerta = Annotated[int, Path(gt=0, description="ID positivo de la alerta")]
 
 # RN-16: Activa o Atendida cuentan como alerta abierta
@@ -87,7 +91,8 @@ async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
     "/evaluar",
     response_model=ResultadoEvaluacion,
     summary="Evaluar existencias (Sistema)",
-    description="La llama el inventario. CU-10, RF-19 y RF-22.",
+    description="La llama el inventario. CU-10, RF-19 y RF-22. El administrador también puede probarla a mano desde la web.",
+    dependencies=[ADMIN_SISTEMA],
 )
 async def evaluar_existencias(datos: EvaluacionCreate):
     try:
@@ -102,6 +107,7 @@ async def evaluar_existencias(datos: EvaluacionCreate):
     response_model=list[Alerta],
     summary="Consultar alertas (Administrador)",
     description="CU-11, RF-20.",
+    dependencies=[SOLO_ADMIN],
 )
 async def listar_alertas(
     solo_abiertas: bool = Query(True, description="true: abiertas (Activa/Atendida). false: historial completo"),
@@ -124,6 +130,7 @@ async def listar_alertas(
     response_model=Alerta,
     summary="Atender alerta (Administrador)",
     description="CU-11, RF-21.",
+    dependencies=[SOLO_ADMIN],
 )
 async def atender_alerta(id: IdAlerta, datos: AtencionCreate):
     alerta = await database.fetch_one(alertas.select().where(alertas.c.id_alerta == id))

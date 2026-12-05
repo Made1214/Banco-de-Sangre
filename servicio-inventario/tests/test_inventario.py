@@ -7,6 +7,7 @@ from app.avisos import anotar_aviso, reenviar_avisos_pendientes
 from app.clientes import alertas
 from app.database import database
 from app.main import app
+from tests.conftest import encabezado
 
 _donacion = count(1)
 
@@ -117,14 +118,16 @@ def test_movimientos_filtrados(cliente):
 
 
 def test_cambiar_nivel_minimo(cliente, avisos_enviados):
-    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": 4})
+    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": 4},
+                            headers=encabezado("admin"))
     assert respuesta.status_code == 200
     assert respuesta.json()["nivel_minimo"] == 4
     assert avisos_enviados == [("AB-", 0, 4)]
 
 
 def test_nivel_minimo_negativo(cliente):
-    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": -1})
+    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": -1},
+                            headers=encabezado("admin"))
     assert respuesta.status_code == 422
 
 

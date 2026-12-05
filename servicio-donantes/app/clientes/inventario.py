@@ -6,7 +6,7 @@ import logging
 import httpx
 from decouple import config
 
-from app.seguridad import encabezado_de_servicio
+from app.security.jwt import encabezado_de_servicio
 
 logger = logging.getLogger(__name__)
 

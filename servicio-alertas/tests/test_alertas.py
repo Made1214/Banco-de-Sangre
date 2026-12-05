@@ -52,7 +52,7 @@ def test_nueva_alerta_despues_de_resuelta(cliente):
 
 def test_aviso_invalido(cliente):
     respuesta = cliente.post("/alertas/evaluar", json={"tipo_sanguineo": "X", "cantidad_disponible": -1},
-                             headers=encabezado("sistema"))
+                             headers=encabezado("SISTEMA"))
     assert respuesta.status_code == 422
     campos = {e["campo"] for e in respuesta.json()["errores"]}
     assert campos == {"tipo_sanguineo", "cantidad_disponible", "nivel_minimo"}

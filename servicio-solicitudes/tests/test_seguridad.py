@@ -7,7 +7,7 @@ def test_sin_token_responde_401(cliente):
 
 
 def test_registro_no_crea_solicitudes(cliente):
-    respuesta = cliente.post("/solicitudes", headers=encabezado("registro"), json={
+    respuesta = cliente.post("/solicitudes", headers=encabezado("REGISTRO"), json={
         "nombre_receptor": "Juan Pérez", "tipo_sanguineo_receptor": "A+",
         "cantidad_unidades": 1, "prioridad": "Normal", "solicitante": "Hospital",
     })

@@ -5,23 +5,23 @@ from datetime import date, timedelta
 from typing import Annotated
 
 from asyncpg.exceptions import UniqueViolationError
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query
 from sqlalchemy import select
 
 from app.avisos import anotar_aviso, enviar_aviso_seguro
 from app.database import database
 from app.models.inventario import existencias, movimientos
-from app.seguridad import permitir
+from app.security.jwt import requiere_roles
 from app.schemas.inventario import (
     EntradaCreate, Existencia, Motivo, Movimiento, NivelMinimoUpdate, SalidaCreate, TipoSanguineo,
 )
 
 router = APIRouter(prefix="/inventario", tags=["inventario"])
 
-# "sistema" es el rol de los tokens que usan los otros servicios al llamar al inventario
-REGISTRO_ADMIN_SISTEMA = Depends(permitir("registro", "admin", "sistema"))
-REGISTRO_SISTEMA = Depends(permitir("registro", "sistema"))
-SOLO_ADMIN = Depends(permitir("admin"))
+# SISTEMA es el rol de los tokens que usan los otros servicios al llamar al inventario
+REGISTRO_ADMIN_SISTEMA = requiere_roles("REGISTRO", "ADMIN", "SISTEMA")
+REGISTRO_SISTEMA = requiere_roles("REGISTRO", "SISTEMA")
+SOLO_ADMIN = requiere_roles("ADMIN")
 
 
 # busca si ya hay movimientos con esa referencia, para no registrarlos dos veces

@@ -119,7 +119,7 @@ def test_movimientos_filtrados(cliente):
 
 def test_cambiar_nivel_minimo(cliente, avisos_enviados):
     respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": 4},
-                            headers=encabezado("admin"))
+                            headers=encabezado("ADMIN"))
     assert respuesta.status_code == 200
     assert respuesta.json()["nivel_minimo"] == 4
     assert avisos_enviados == [("AB-", 0, 4)]
@@ -127,7 +127,7 @@ def test_cambiar_nivel_minimo(cliente, avisos_enviados):
 
 def test_nivel_minimo_negativo(cliente):
     respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": -1},
-                            headers=encabezado("admin"))
+                            headers=encabezado("ADMIN"))
     assert respuesta.status_code == 422
 
 

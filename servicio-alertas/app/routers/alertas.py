@@ -3,20 +3,20 @@
 from typing import Annotated
 
 from asyncpg.exceptions import UniqueViolationError
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 from sqlalchemy import func
 
 from app.database import database
 from app.models.alerta import alertas
-from app.seguridad import permitir
+from app.security.jwt import requiere_roles
 from app.schemas.alerta import (
     Alerta, AtencionCreate, EvaluacionCreate, ResultadoEvaluacion, TipoSanguineo,
 )
 
 router = APIRouter(prefix="/alertas", tags=["alertas"])
-SOLO_ADMIN = Depends(permitir("admin"))
-# "sistema" es el rol del token que usa el inventario al llamar a /evaluar
-ADMIN_SISTEMA = Depends(permitir("admin", "sistema"))
+SOLO_ADMIN = requiere_roles("ADMIN")
+# SISTEMA es el rol del token que usa el inventario al llamar a /evaluar
+ADMIN_SISTEMA = requiere_roles("ADMIN", "SISTEMA")
 IdAlerta = Annotated[int, Path(gt=0, description="ID positivo de la alerta")]
 
 # RN-16: Activa o Atendida cuentan como alerta abierta

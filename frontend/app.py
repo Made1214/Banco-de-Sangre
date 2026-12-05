@@ -96,6 +96,19 @@ def call_api(path, method="GET", token=None, **kwargs):
     return data
 
 
+# nombre que ve el usuario para cada campo que puede venir en "errores"
+CAMPOS = {
+    "nombre": "Nombre", "apellido": "Apellido", "cedula": "Cédula",
+    "fecha_nacimiento": "Fecha de nacimiento", "sexo": "Sexo", "tipo_sanguineo": "Tipo sanguíneo",
+    "telefono": "Teléfono", "correo": "Correo", "direccion": "Dirección", "estado": "Estado",
+    "fecha_donacion": "Fecha de la donación", "numero_constancia": "N.º de constancia",
+    "observaciones": "Observaciones", "nombre_receptor": "Nombre del paciente",
+    "tipo_sanguineo_receptor": "Tipo de sangre", "cantidad_unidades": "Unidades",
+    "prioridad": "Prioridad", "solicitante": "Solicitante", "cantidad": "Cantidad",
+    "nivel_minimo": "Nivel mínimo", "observacion": "Observación", "desde": "Desde", "hasta": "Hasta",
+}
+
+
 # las APIs responden {"detail": "...", "errores": [{"campo", "mensaje"}]}
 def mensaje_de_error(data):
     if not isinstance(data, dict):
@@ -105,7 +118,8 @@ def mensaje_de_error(data):
         texto = "La API no pudo completar la solicitud."
     errores = data.get("errores")
     if isinstance(errores, list) and errores:
-        texto += ": " + "; ".join(f"{e.get('campo')} - {e.get('mensaje')}" for e in errores)
+        texto += ": " + "; ".join(f"{CAMPOS.get(e.get('campo'), e.get('campo'))}: {e.get('mensaje')}"
+                                  for e in errores)
     return texto
 
 
@@ -121,6 +135,17 @@ def all_pages(path, token, **filtros):
         if len(page) < 100:
             return rows
         offset += 100
+
+
+def buscar(path, token, **filtros):
+    """Para las listas con filtros: si la API rechaza un filtro se avisa y la lista sale vacia."""
+    try:
+        return all_pages(path, token, **filtros)
+    except APIError as error:
+        if error.status not in (400, 422):
+            raise
+        flash(str(error), "error")
+        return []
 
 
 def try_api(path, token, **filtros):
@@ -191,7 +216,24 @@ def api_error(error):
         clear_login()
         flash("Su sesión terminó. Inicie sesión nuevamente.", "error")
         return redirect(url_for("login"))
+    if error.status == 404:
+        return render_template("error.html", user=None, titulo="No encontrado", message=str(error)), 404
+    if error.status == 403:
+        return sin_permiso(error)
     return render_template("error.html", user=None, message=str(error)), 503
+
+
+@app.errorhandler(404)
+@app.errorhandler(405)
+def no_encontrada(error):
+    return render_template("error.html", user=None, titulo="Página no encontrada",
+                           message="La dirección no existe. Revise el enlace o vuelva al inicio."), 404
+
+
+@app.errorhandler(500)
+def error_interno(error):
+    return render_template("error.html", user=None, titulo="Algo salió mal",
+                           message="Ocurrió un error inesperado. Intente de nuevo en unos minutos."), 500
 
 
 @app.errorhandler(400)
@@ -340,12 +382,13 @@ def donantes(user, token):
         campos = ("nombre", "apellido", "cedula", "fecha_nacimiento", "sexo", "tipo_sanguineo",
                   "telefono", "correo", "direccion")
         nuevo = {campo: request.form.get(campo, "").strip() for campo in campos}
-        creado = enviar("/donantes", "POST", token, json=nuevo, exito="Donante registrado correctamente.")
+        creado = enviar("/donantes", "POST", token, json=nuevo)
         if creado:
+            flash(f"Donante registrado con el ID {creado['id_donante']}.", "success")
             # redirect despues del POST evita duplicados al recargar la pagina
             return redirect(url_for("donante", id=creado["id_donante"]))
     filtros = filtros_donantes()
-    rows = all_pages("/donantes", token, **filtros)
+    rows = buscar("/donantes", token, **filtros)
     return render_template("donantes.html", user=user, rows=rows, filtros=filtros,
                            seleccionado=None, nuevo=nuevo,
                            mostrar_nuevo=request.method == "POST" or request.args.get("nuevo") == "1")
@@ -356,7 +399,7 @@ def donantes(user, token):
 @requiere_rol("donantes")
 def donante(user, token, id):
     filtros = filtros_donantes()
-    rows = all_pages("/donantes", token, **filtros)
+    rows = buscar("/donantes", token, **filtros)
     seleccionado = call_api(f"/donantes/{id}", token=token)
     donaciones = call_api(f"/donantes/{id}/donaciones", token=token)
     return render_template("donantes.html", user=user, rows=rows, filtros=filtros,
@@ -401,7 +444,7 @@ def registrar_donacion(user, token, id):
 @login_required
 @requiere_rol("donantes")
 def descargar_donantes(user, token):
-    rows = all_pages("/donantes", token, **filtros_donantes())
+    rows = buscar("/donantes", token, **filtros_donantes())
     salida = io.StringIO()
     escritor = csv.writer(salida)
     columnas = ["id_donante", "cedula", "nombre", "apellido", "fecha_nacimiento", "sexo",
@@ -421,36 +464,30 @@ def descargar_donantes(user, token):
 def inventario(user, token):
     filtros = {campo: request.args.get(campo, "").strip() for campo in ("tipo_sanguineo", "motivo", "desde", "hasta")}
     existencias = call_api("/inventario", token=token)
-    movimientos = call_api("/inventario/movimientos", token=token,
-                           params={**{c: v for c, v in filtros.items() if v}, "limit": 50})
+    try:
+        movimientos = call_api("/inventario/movimientos", token=token,
+                               params={**{c: v for c, v in filtros.items() if v}, "limit": 50})
+    except APIError as error:
+        # un filtro invalido (por ejemplo fechas al reves) se avisa en la misma pagina
+        if error.status not in (400, 422):
+            raise
+        flash(str(error), "error")
+        movimientos = []
     return render_template("inventario.html", user=user, existencias=existencias,
                            movimientos=movimientos, filtros=filtros)
 
 
+# descarte de unidades vencidas o dañadas. Las entradas llegan solas con cada donacion
+# y las salidas por solicitud con cada solicitud aprobada
 @app.post("/app/inventario/salida")
 @login_required
 @requiere_rol("inventario")
 def registrar_salida(user, token):
-    datos = {
-        "motivo": request.form.get("motivo", "Descarte"),
-        "detalles": [{"tipo_sanguineo": request.form.get("tipo_sanguineo"),
-                      "cantidad": request.form.get("cantidad", type=int) or 0}],
-    }
-    if request.form.get("referencia_origen"):
-        datos["referencia_origen"] = request.form.get("referencia_origen", type=int)
-    enviar("/inventario/salidas", "POST", token, json=datos, exito="Unidades descontadas del inventario.")
-    return redirect(url_for("inventario"))
-
-
-@app.post("/app/inventario/entrada")
-@login_required
-@requiere_rol("inventario")
-def registrar_entrada(user, token):
-    datos = {"tipo_sanguineo": request.form.get("tipo_sanguineo")}
-    if request.form.get("referencia_origen"):
-        datos["referencia_origen"] = request.form.get("referencia_origen", type=int)
-    enviar("/inventario/entradas", "POST", token, json=datos,
-           exito=f"Se sumó 1 unidad de {datos['tipo_sanguineo']} al inventario.")
+    tipo = request.form.get("tipo_sanguineo")
+    cantidad = request.form.get("cantidad", type=int) or 0
+    datos = {"motivo": "Descarte", "detalles": [{"tipo_sanguineo": tipo, "cantidad": cantidad}]}
+    texto = "1 unidad" if cantidad == 1 else f"{cantidad} unidades"
+    enviar("/inventario/salidas", "POST", token, json=datos, exito=f"Se descartaron {texto} de {tipo}.")
     return redirect(url_for("inventario"))
 
 
@@ -474,7 +511,7 @@ def filtros_solicitudes():
 
 def pagina_solicitudes(user, token, seleccionada=None, nueva=None, mostrar_nueva=False):
     filtros = filtros_solicitudes()
-    rows = all_pages("/solicitudes", token, **filtros)
+    rows = buscar("/solicitudes", token, **filtros)
     todas = rows if not any(filtros.values()) else all_pages("/solicitudes", token)
     conteo = {estado: sum(1 for s in todas if s["estado"] == estado)
               for estado in ("Pendiente", "Aprobada", "Rechazada", "Cancelada")}
@@ -536,7 +573,7 @@ def cancelar_solicitud(user, token, id):
 def alertas(user, token):
     vista = "historial" if request.args.get("vista") == "historial" else "abiertas"
     tipo = request.args.get("tipo_sanguineo", "")
-    rows = all_pages("/alertas", token, solo_abiertas=str(vista == "abiertas").lower(), tipo_sanguineo=tipo)
+    rows = buscar("/alertas", token, solo_abiertas=str(vista == "abiertas").lower(), tipo_sanguineo=tipo)
     orden = {"Activa": 0, "Atendida": 1, "Resuelta": 2}
     rows.sort(key=lambda a: orden.get(a["estado"], 3))
     return render_template("alertas.html", user=user, rows=rows, vista=vista, tipo=tipo)
@@ -549,25 +586,9 @@ def atender_alerta(user, token, id):
     enviar(f"/alertas/{id}/atender", "PATCH", token,
            json={"observacion": request.form.get("observacion", "").strip()},
            exito=f"Alerta {id} marcada como atendida.")
-    return redirect(url_for("alertas"))
-
-
-# prueba manual de lo que el inventario hace solo
-@app.post("/app/alertas/evaluar")
-@login_required
-@requiere_rol("alertas")
-def evaluar_alerta(user, token):
-    datos = {
-        "tipo_sanguineo": request.form.get("tipo_sanguineo"),
-        "cantidad_disponible": request.form.get("cantidad_disponible", type=int),
-        "nivel_minimo": request.form.get("nivel_minimo", type=int),
-    }
-    resultado = enviar("/alertas/evaluar", "POST", token, json=datos)
-    if resultado:
-        textos = {"creada": "se abrió una alerta nueva", "actualizada": "se actualizó la alerta abierta",
-                  "resuelta": "la alerta quedó resuelta", "sin_cambios": "el tipo está bien, no hace falta alerta"}
-        flash(f"Revisión de {datos['tipo_sanguineo']}: {textos.get(resultado['accion'], resultado['accion'])}.", "success")
-    return redirect(url_for("alertas"))
+    # se vuelve a la misma vista y al mismo filtro que tenia abiertos
+    return redirect(url_for("alertas", vista=request.form.get("vista") or None,
+                            tipo_sanguineo=request.form.get("tipo_sanguineo") or None))
 
 
 # estado de los servicios y enlaces a Swagger

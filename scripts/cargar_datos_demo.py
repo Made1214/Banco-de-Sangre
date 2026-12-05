@@ -30,7 +30,7 @@ def main() -> None:
     por_tipo = int(sys.argv[2]) if len(sys.argv) > 2 else 3
 
     clave = os.environ.get("CLAVE_REGISTRO") or getpass.getpass("Contraseña del usuario registro: ")
-    codigo, sesion = llamar("POST", f"{base}/usuarios/login", {"usuario": "registro", "clave": clave})
+    codigo, sesion = llamar("POST", f"{base}/api/auth/login", {"username": "registro", "password": clave})
     if codigo != 200:
         print(f"No se pudo iniciar sesión: {sesion.get('detail')}")
         sys.exit(1)

@@ -1,9 +1,7 @@
--- ============================================================
 -- Tablas del servicio de donantes (base: donantes_db)
 -- Se ejecuta con el usuario donantes_user, dueño de la base.
--- ============================================================
 
--- ---------- Donante ----------
+-- Donante
 CREATE TABLE donante (
     id_donante          SERIAL        PRIMARY KEY,
     cedula              VARCHAR(20)   NOT NULL,
@@ -31,7 +29,7 @@ CREATE TABLE donante (
 -- Para filtrar rápido por tipo sanguíneo y estado (RF-03)
 CREATE INDEX idx_donante_tipo_estado ON donante (tipo_sanguineo, estado);
 
--- ---------- Donación ----------
+-- Donación
 CREATE TABLE donacion (
     id_donacion       SERIAL       PRIMARY KEY,
     id_donante        INT          NOT NULL,
@@ -50,7 +48,7 @@ CREATE TABLE donacion (
 -- Para el historial de un donante ordenado por fecha (RF-06)
 CREATE INDEX idx_donacion_donante_fecha ON donacion (id_donante, fecha_donacion DESC);
 
--- ---------- Trigger: actualiza la fecha de modificación ----------
+-- Trigger: actualiza la fecha de modificación
 -- (mismo patrón que el profesor usa en medicosdb)
 CREATE FUNCTION fn_actualizar_fecha_modificacion() RETURNS trigger
     LANGUAGE plpgsql

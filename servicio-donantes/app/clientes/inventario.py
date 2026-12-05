@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 # Dentro de Docker el inventario se encuentra por su nombre de servicio
 INVENTARIO_URL = config("INVENTARIO_URL", default="http://inventario:8002")
-TIEMPO_MAXIMO = 5  # segundos que se espera la respuesta (sección 5.2)
+TIEMPO_MAXIMO = 5  # segundos
 
 
 class InventarioNoDisponible(Exception):

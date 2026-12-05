@@ -1,4 +1,4 @@
-"""Rutas del servicio de alertas (Tarea 2, sección 6.4)."""
+"""Rutas del servicio de alertas."""
 
 from typing import Annotated
 
@@ -23,8 +23,7 @@ def crear_mensaje(tipo: str, cantidad: int, minimo: int) -> str:
             f"por debajo del mínimo de {minimo}.")
 
 
-# ---------- RF-19 / RF-22: Evaluar existencias (lo llama el inventario) ----------
-
+# RF-19 / RF-22: evaluar existencias (lo llama el inventario)
 async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
     """Decide si se crea, actualiza o cierra la alerta del tipo sanguíneo."""
     abierta = await database.fetch_one(
@@ -98,8 +97,7 @@ async def evaluar_existencias(datos: EvaluacionCreate):
         return await aplicar_evaluacion(datos)
 
 
-# ---------- RF-20: Consultar alertas ----------
-
+# RF-20: consultar alertas
 @router.get("", response_model=list[Alerta])
 async def listar_alertas(
     solo_abiertas: bool = Query(True, description="true: abiertas (Activa/Atendida). false: historial completo"),
@@ -117,8 +115,7 @@ async def listar_alertas(
     return await database.fetch_all(query)
 
 
-# ---------- RF-21: Atender alerta ----------
-
+# RF-21: atender alerta
 @router.patch("/{id}/atender", response_model=Alerta)
 async def atender_alerta(id: IdAlerta, datos: AtencionCreate):
     alerta = await database.fetch_one(alertas.select().where(alertas.c.id_alerta == id))

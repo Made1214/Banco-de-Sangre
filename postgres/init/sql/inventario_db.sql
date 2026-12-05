@@ -1,9 +1,7 @@
--- ============================================================
 -- Tablas del servicio de inventario (base: inventario_db)
 -- Se ejecuta con el usuario inventario_user, dueño de la base.
--- ============================================================
 
--- ---------- Existencia: un registro por tipo sanguíneo ----------
+-- Existencia: un registro por tipo sanguíneo
 CREATE TABLE existencia (
     tipo_sanguineo      VARCHAR(3)   PRIMARY KEY,
     cantidad_disponible INT          NOT NULL DEFAULT 0,
@@ -20,7 +18,7 @@ CREATE TABLE existencia (
 INSERT INTO existencia (tipo_sanguineo) VALUES
     ('A+'), ('A-'), ('B+'), ('B-'), ('AB+'), ('AB-'), ('O+'), ('O-');
 
--- ---------- Movimiento: historial de entradas y salidas ----------
+-- Movimiento: historial de entradas y salidas
 CREATE TABLE movimiento (
     id_movimiento       SERIAL       PRIMARY KEY,
     tipo_sanguineo      VARCHAR(3)   NOT NULL,
@@ -43,7 +41,7 @@ CREATE TABLE movimiento (
 -- Para el historial filtrado por tipo y fecha (RF-11)
 CREATE INDEX idx_movimiento_tipo_fecha ON movimiento (tipo_sanguineo, fecha_movimiento DESC);
 
--- ---------- Aviso pendiente: avisos que no llegaron al servicio de alertas ----------
+-- Aviso pendiente: avisos que no llegaron al servicio de alertas
 CREATE TABLE aviso_pendiente (
     id_aviso        SERIAL       PRIMARY KEY,
     tipo_sanguineo  VARCHAR(3)   NOT NULL,
@@ -53,7 +51,7 @@ CREATE TABLE aviso_pendiente (
         REFERENCES existencia (tipo_sanguineo)
 );
 
--- ---------- Trigger: actualiza la fecha de modificación ----------
+-- Trigger: actualiza la fecha de modificación
 CREATE FUNCTION fn_actualizar_fecha_modificacion() RETURNS trigger
     LANGUAGE plpgsql
     AS $$

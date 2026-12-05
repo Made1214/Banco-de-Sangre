@@ -1,7 +1,5 @@
--- ============================================================
 -- Tablas del servicio de alertas (base: alertas_db)
 -- Se ejecuta con el usuario alertas_user, dueño de la base.
--- ============================================================
 
 CREATE TABLE alerta (
     id_alerta          SERIAL        PRIMARY KEY,
@@ -22,7 +20,7 @@ CREATE TABLE alerta (
     CONSTRAINT chk_alerta_cierre CHECK ((estado = 'Resuelta') = (fecha_cierre IS NOT NULL))
 );
 
--- RN-16: solo puede haber UNA alerta abierta (Activa o Atendida) por tipo.
+-- RN-16: solo puede haber una alerta abierta (Activa o Atendida) por tipo.
 -- Índice único "parcial": solo aplica a las filas que cumplen el WHERE.
 CREATE UNIQUE INDEX uq_alerta_abierta_por_tipo
     ON alerta (tipo_sanguineo)

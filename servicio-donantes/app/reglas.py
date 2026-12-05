@@ -1,8 +1,4 @@
-"""Reglas de negocio del servicio de donantes (Tarea 2, sección 4).
-
-Se separan en un archivo propio para que sean fáciles de encontrar,
-probar y explicar.
-"""
+"""Reglas de negocio del servicio de donantes. Están aparte de las rutas para poder probarlas solas."""
 
 from datetime import date, timedelta
 

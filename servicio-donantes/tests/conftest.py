@@ -1,13 +1,12 @@
-"""Configuración común de las pruebas.
+"""Configuración común de las pruebas de donantes.
 
-- PRUEBAS=1 hace que la base de datos deshaga (ROLLBACK) todo al terminar cada prueba.
-- El servicio de inventario se reemplaza por una función falsa, así las pruebas
-  de donantes no dependen de que el inventario esté encendido.
+Con PRUEBAS=1 la base deshace (ROLLBACK) todo al terminar cada prueba. El inventario
+se cambia por una función falsa para no depender de que esté encendido.
 """
 
 import os
 
-os.environ["PRUEBAS"] = "1"   # debe definirse ANTES de importar la app
+os.environ["PRUEBAS"] = "1"   # tiene que ir antes de importar la app
 
 import pytest
 from fastapi.testclient import TestClient

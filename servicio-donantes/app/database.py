@@ -4,8 +4,7 @@ from databases import Database
 from decouple import config
 from sqlalchemy import MetaData, URL
 
-# Se arma la URL de conexión con los datos del .env / variables de entorno.
-# En Docker, DATABASE_HOST vale "postgres" (el nombre del servicio en el compose).
+# En Docker, DATABASE_HOST es "postgres", el nombre del servicio en el compose
 DATABASE_URL = URL.create(
     "postgresql+asyncpg",
     username=config("DATABASE_USER"),
@@ -15,9 +14,8 @@ DATABASE_URL = URL.create(
     database=config("DATABASE_NAME"),
 )
 
-# Objeto que usan los routers para ejecutar consultas.
-# En las pruebas (PRUEBAS=1) todo lo que se escribe se deshace al final,
-# así las pruebas no dejan datos basura en la base.
+# Con PRUEBAS=1 todo lo que se escribe se deshace al final,
+# así las pruebas no dejan datos en la base
 database = Database(
     DATABASE_URL.render_as_string(hide_password=False),
     force_rollback=config("PRUEBAS", default=False, cast=bool),

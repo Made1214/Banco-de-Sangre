@@ -6,7 +6,7 @@ from app.database import database
 from tests.conftest import evaluar
 
 
-# ---------- Evaluar (CU-10) ----------
+# Evaluar (CU-10)
 
 def test_bajo_minimo_crea_alerta(cliente):
     respuesta = evaluar(cliente, "O-", 3)
@@ -79,7 +79,7 @@ def test_base_de_datos_impide_dos_abiertas(cliente):
         pass
 
 
-# ---------- Consultar (RF-20) ----------
+# Consultar (RF-20)
 
 def test_abiertas_e_historial(cliente):
     evaluar(cliente, "A+", 1)
@@ -96,7 +96,7 @@ def test_abiertas_e_historial(cliente):
     assert [a["estado"] for a in solo_b] == ["Resuelta"]
 
 
-# ---------- Atender (CU-11) ----------
+# Atender (CU-11)
 
 def test_atender_alerta(cliente):
     id = evaluar(cliente, "O-", 2).json()["alerta"]["id_alerta"]
@@ -107,7 +107,7 @@ def test_atender_alerta(cliente):
     # Sigue abierta hasta que se recuperen las existencias
     assert len(cliente.get("/alertas").json()) == 1
 
-    # Un nuevo aviso bajo el mínimo la actualiza pero NO la vuelve Activa
+    # Un nuevo aviso bajo el mínimo la actualiza pero no la vuelve Activa
     assert evaluar(cliente, "O-", 1).json()["alerta"]["estado"] == "Atendida"
     # Y al recuperarse, se cierra
     assert evaluar(cliente, "O-", 15).json()["accion"] == "resuelta"

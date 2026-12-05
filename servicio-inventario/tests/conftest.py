@@ -1,12 +1,12 @@
 """Configuración común de las pruebas del inventario.
 
-- PRUEBAS=1: la base de datos deshace (ROLLBACK) todo al terminar cada prueba.
-- El servicio de alertas se reemplaza por una función falsa que anota los avisos.
+Con PRUEBAS=1 la base deshace (ROLLBACK) todo al terminar cada prueba. El servicio
+de alertas se cambia por una función falsa que anota los avisos.
 """
 
 import os
 
-os.environ["PRUEBAS"] = "1"   # debe definirse ANTES de importar la app
+os.environ["PRUEBAS"] = "1"   # tiene que ir antes de importar la app
 
 import pytest
 from fastapi.testclient import TestClient

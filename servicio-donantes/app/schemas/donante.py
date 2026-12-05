@@ -5,20 +5,17 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-# ---------- Tipos reutilizables ----------
-
 # RN-01: solo los 8 tipos sanguíneos
 TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
-# Fecha y hora en la zona horaria del contenedor (TZ=America/Panama en docker-compose.yml).
-# PostgreSQL la guarda con zona horaria (TIMESTAMPTZ) y asyncpg la entrega en UTC;
-# aquí se convierte para que la respuesta muestre la hora de Panamá (-05:00).
+# asyncpg entrega las fechas en UTC; astimezone() las pasa a la zona del
+# contenedor (TZ=America/Panama) para que la respuesta salga en hora de Panamá
 FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
 
 Sexo = Literal["M", "F"]
 EstadoDonante = Literal["Activo", "Inactivo"]
 
-# Cédula panameña: provincia (1-13) o letras (PE, E, N) - tomo - asiento.  Ej: 8-1004-668
+# Cédula panameña: provincia (1-13) o letras (PE, E, N) - tomo - asiento. Ej: 8-1004-668
 Cedula = Annotated[
     str,
     StringConstraints(strip_whitespace=True, to_upper=True,
@@ -35,8 +32,7 @@ Constancia = Annotated[str, StringConstraints(strip_whitespace=True, min_length=
 Observaciones = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
 
-# ---------- Donante ----------
-
+# Donante
 class DonanteCreate(BaseModel):
     """Datos para registrar un donante (RF-01).
 
@@ -81,8 +77,7 @@ class Donante(BaseModel):
     fecha_actualizacion: FechaHora
 
 
-# ---------- Donación ----------
-
+# Donación
 class DonacionCreate(BaseModel):
     """Datos para registrar una donación (RF-05)."""
     # Si no se envía la fecha, se usa la de hoy

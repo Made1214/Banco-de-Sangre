@@ -1,13 +1,12 @@
 """Configuración común de las pruebas de solicitudes.
 
-- PRUEBAS=1: la base de datos deshace (ROLLBACK) todo al terminar cada prueba.
-- El inventario se reemplaza por uno falso en memoria, para controlar las
-  existencias y simular que se cae o que las existencias cambian.
+Con PRUEBAS=1 la base deshace (ROLLBACK) todo al terminar cada prueba. El inventario
+se cambia por uno falso en memoria para controlar las existencias y simular fallas.
 """
 
 import os
 
-os.environ["PRUEBAS"] = "1"   # debe definirse ANTES de importar la app
+os.environ["PRUEBAS"] = "1"   # tiene que ir antes de importar la app
 
 import pytest
 from fastapi.testclient import TestClient

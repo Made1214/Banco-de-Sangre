@@ -6,7 +6,7 @@ from app.reglas import asignar_unidades
 from tests.conftest import nueva_solicitud
 
 
-# ---------- Regla de asignación (RN-09, RN-10) ----------
+# Regla de asignación (RN-09, RN-10)
 
 def test_asignar_en_orden_de_preferencia():
     compatibles = ["A+", "A-", "O+", "O-"]
@@ -18,7 +18,7 @@ def test_asignar_sin_aprobacion_parcial():
     assert asignar_unidades(3, ["O-"], {"O-": 2}) is None
 
 
-# ---------- Compatibilidad (RN-08) ----------
+# Compatibilidad (RN-08)
 
 def test_tabla_de_compatibilidad(cliente):
     filas = cliente.portal.call(database.fetch_all, "SELECT * FROM compatibilidad")
@@ -40,7 +40,7 @@ def test_compatibilidad_se_carga_al_iniciar_sin_duplicar(cliente):
     assert total == 27
 
 
-# ---------- Registrar y evaluar (CU-08) ----------
+# Registrar y evaluar (CU-08)
 
 def test_aprobada_mismo_tipo(cliente, inv):
     inv.existencias["A+"] = 5
@@ -110,7 +110,7 @@ def test_datos_invalidos(cliente):
     assert campos == {"nombre_receptor", "tipo_sanguineo_receptor", "cantidad_unidades", "solicitante"}
 
 
-# ---------- Consultar (RF-17) ----------
+# Consultar (RF-17)
 
 def test_consultar_y_filtrar(cliente, inv):
     inv.existencias["A+"] = 5
@@ -135,7 +135,7 @@ def test_pendientes_urgentes_primero(cliente, inv):
     assert [s["id_solicitud"] for s in pendientes] == [urgente, normal_1, normal_2]   # RN-13
 
 
-# ---------- Reevaluar y cancelar (CU-09) ----------
+# Reevaluar y cancelar (CU-09)
 
 def test_reevaluar_pendiente(cliente, inv):
     inv.caido = True

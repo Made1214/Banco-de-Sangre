@@ -24,16 +24,14 @@ def cargar(cliente, tipo, unidades):
         assert entrada(cliente, tipo).status_code == 201
 
 
-# ---------- Existencias (CU-05) ----------
-
+# Existencias (CU-05)
 def test_ocho_tipos_con_minimo_10(cliente):
     datos = cliente.get("/inventario").json()
     assert len(datos) == 8                                   # RF-07
     assert all(e["nivel_minimo"] == 10 for e in datos)       # RN-15
 
 
-# ---------- Entradas (RF-08) ----------
-
+# Entradas (RF-08)
 def test_entrada_suma_y_avisa(cliente, avisos_enviados):
     respuesta = entrada(cliente, "O+")
     assert respuesta.status_code == 201
@@ -60,8 +58,7 @@ def test_entrada_tipo_invalido(cliente):
     assert respuesta.json()["errores"][0]["campo"] == "tipo_sanguineo"
 
 
-# ---------- Salidas (RF-09) ----------
-
+# Salidas (RF-09)
 def test_salida_varios_tipos(cliente):
     cargar(cliente, "A+", 5)
     cargar(cliente, "O-", 3)
@@ -97,8 +94,7 @@ def test_salida_sin_detalles(cliente):
     assert respuesta.status_code == 422
 
 
-# ---------- Movimientos (RF-11) ----------
-
+# Movimientos (RF-11)
 def test_movimientos_filtrados(cliente):
     entrada(cliente, "B+")
     entrada(cliente, "AB-")
@@ -117,7 +113,7 @@ def test_movimientos_filtrados(cliente):
     assert rango_malo.status_code == 400
 
 
-# ---------- Nivel mínimo (RF-12) ----------
+# Nivel mínimo (RF-12)
 
 def test_cambiar_nivel_minimo(cliente, avisos_enviados):
     respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": 4})
@@ -131,7 +127,7 @@ def test_nivel_minimo_negativo(cliente):
     assert respuesta.status_code == 422
 
 
-# ---------- Alertas caído (CU-10, flujo 1a / RNF-07) ----------
+# Alertas caído (CU-10, flujo 1a / RNF-07)
 
 def test_alertas_caido_guarda_aviso_y_lo_reenvia(cliente, monkeypatch, avisos_enviados):
     async def alertas_caido(tipo_sanguineo, cantidad_disponible, nivel_minimo):
@@ -144,11 +140,11 @@ def test_alertas_caido_guarda_aviso_y_lo_reenvia(cliente, monkeypatch, avisos_en
     assert entrada(cliente, "O+").status_code == 201
     assert existencias_por_tipo(cliente)["O+"] == 2
 
-    # Solo queda UN aviso pendiente para O+
+    # Solo queda un aviso pendiente para O+
     pendientes = cliente.portal.call(database.fetch_all, "SELECT tipo_sanguineo FROM aviso_pendiente")
     assert [p["tipo_sanguineo"] for p in pendientes] == ["O+"]
 
-    # Alertas vuelve: se reenvía con las existencias ACTUALES y se borra el pendiente
+    # Alertas vuelve: se reenvía con las existencias actuales y se borra el pendiente
     async def alertas_activo(tipo_sanguineo, cantidad_disponible, nivel_minimo):
         avisos_enviados.append((tipo_sanguineo, cantidad_disponible, nivel_minimo))
         return True

@@ -1,4 +1,4 @@
-"""Rutas del servicio de solicitudes (Tarea 2, sección 6.3)."""
+"""Rutas del servicio de solicitudes."""
 
 from datetime import date, timedelta
 from typing import Annotated
@@ -18,7 +18,7 @@ IdSolicitud = Annotated[int, Path(gt=0, description="ID positivo de la solicitud
 INTENTOS = 2  # CU-08, flujo 6a: si las existencias cambiaron, se evalúa una vez más
 
 
-# ---------- Funciones de apoyo ----------
+# Funciones de apoyo
 
 async def obtener_solicitud(id: int) -> dict:
     """Devuelve la solicitud con sus unidades asignadas, o 404."""
@@ -107,8 +107,7 @@ async def evaluar_solicitud(solicitud) -> None:
     await rechazar(id, "Las existencias cambiaron durante la evaluación y ya no alcanzan.")
 
 
-# ---------- RF-13 a RF-16: Registrar y evaluar solicitud ----------
-
+# RF-13 a RF-16: registrar y evaluar solicitud
 @router.post("", response_model=Solicitud, status_code=201)
 async def registrar_solicitud(datos: SolicitudCreate):
     # 2. Se guarda primero como Pendiente
@@ -120,8 +119,7 @@ async def registrar_solicitud(datos: SolicitudCreate):
     return await obtener_solicitud(solicitud["id_solicitud"])
 
 
-# ---------- RF-17: Listar y filtrar solicitudes ----------
-
+# RF-17: listar y filtrar solicitudes
 @router.get("", response_model=list[Solicitud])
 async def listar_solicitudes(
     estado: EstadoSolicitud | None = Query(None),
@@ -166,15 +164,13 @@ async def listar_solicitudes(
     ]
 
 
-# ---------- RF-17: Consultar una solicitud ----------
-
+# RF-17: consultar una solicitud
 @router.get("/{id}", response_model=Solicitud)
 async def consultar_solicitud(id: IdSolicitud):
     return await obtener_solicitud(id)
 
 
-# ---------- RF-18: Reevaluar o cancelar una solicitud pendiente ----------
-
+# RF-18: reevaluar o cancelar una solicitud pendiente
 async def buscar_pendiente(id: int):
     """RN-12: solo las solicitudes Pendientes pueden reevaluarse o cancelarse."""
     solicitud = await database.fetch_one(solicitudes.select().where(solicitudes.c.id_solicitud == id))

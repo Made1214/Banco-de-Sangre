@@ -1,11 +1,11 @@
 """Configuración común de las pruebas de alertas.
 
-PRUEBAS=1: la base de datos deshace (ROLLBACK) todo al terminar cada prueba.
+Con PRUEBAS=1 la base deshace (ROLLBACK) todo al terminar cada prueba.
 """
 
 import os
 
-os.environ["PRUEBAS"] = "1"   # debe definirse ANTES de importar la app
+os.environ["PRUEBAS"] = "1"   # tiene que ir antes de importar la app
 
 import pytest
 from fastapi.testclient import TestClient

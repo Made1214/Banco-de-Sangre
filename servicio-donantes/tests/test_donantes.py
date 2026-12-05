@@ -23,14 +23,14 @@ def nuevo_donante(**cambios):
     return datos
 
 
-# ---------- Reglas ----------
+# Reglas
 
 def test_calcular_edad():
     assert calcular_edad(date(2000, 5, 10), date(2026, 5, 9)) == 25   # un día antes del cumpleaños
     assert calcular_edad(date(2000, 5, 10), date(2026, 5, 10)) == 26  # el día del cumpleaños
 
 
-# ---------- Registrar donante (CU-01) ----------
+# Registrar donante (CU-01)
 
 def test_registrar_donante(donante):
     assert donante["id_donante"] > 0
@@ -76,7 +76,7 @@ def test_menor_de_edad(cliente):
     assert "18 y 65" in respuesta.json()["detail"]
 
 
-# ---------- Consultar (CU-02) ----------
+# Consultar (CU-02)
 
 def test_consultar_y_filtrar(cliente, donante):
     cliente.post("/donantes", json=nuevo_donante())  # un A-
@@ -91,7 +91,7 @@ def test_consultar_y_filtrar(cliente, donante):
     assert cliente.get("/donantes/999999").status_code == 404
 
 
-# ---------- Actualizar (CU-03) ----------
+# Actualizar (CU-03)
 
 def test_actualizar_contacto_y_estado(cliente, donante):
     id = donante["id_donante"]
@@ -119,7 +119,7 @@ def test_no_cambiar_tipo_con_donaciones(cliente, donante):
     assert respuesta.status_code == 400  # RN-06
 
 
-# ---------- Donaciones (CU-04) ----------
+# Donaciones (CU-04)
 
 def test_registrar_donacion(cliente, donante):
     respuesta = cliente.post(
@@ -162,7 +162,7 @@ def test_inventario_caido_deshace_donacion(cliente, donante, monkeypatch):
 
     respuesta = cliente.post(f"/donantes/{id}/donaciones", json={"numero_constancia": "C-001"})
     assert respuesta.status_code == 503
-    # La donación NO quedó guardada (ROLLBACK)
+    # La donación no quedó guardada (ROLLBACK)
     assert cliente.get(f"/donantes/{id}/donaciones").json() == []
 
 

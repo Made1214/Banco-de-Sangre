@@ -1,4 +1,4 @@
-"""Rutas del servicio de inventario (Tarea 2, sección 6.2)."""
+"""Rutas del servicio de inventario."""
 
 from datetime import date, timedelta
 from typing import Annotated
@@ -16,16 +16,14 @@ from app.schemas.inventario import (
 router = APIRouter(prefix="/inventario", tags=["inventario"])
 
 
-# ---------- RF-07 / RF-10: Consultar existencias ----------
-
+# RF-07 / RF-10: consultar existencias
 @router.get("", response_model=list[Existencia])
 async def consultar_existencias():
     query = existencias.select().order_by(existencias.c.tipo_sanguineo)
     return await database.fetch_all(query)
 
 
-# ---------- RF-08: Registrar entrada ----------
-
+# RF-08: registrar entrada
 @router.post("/entradas", response_model=Movimiento, status_code=201)
 async def registrar_entrada(datos: EntradaCreate):
     # Transacción: se actualiza la existencia y se guarda el movimiento, o nada (RNF-09)
@@ -54,8 +52,7 @@ async def registrar_entrada(datos: EntradaCreate):
     return movimiento
 
 
-# ---------- RF-09: Registrar salida (uno o varios tipos) ----------
-
+# RF-09: registrar salida (uno o varios tipos)
 @router.post("/salidas", response_model=list[Movimiento], status_code=201)
 async def registrar_salida(datos: SalidaCreate):
     registrados = []
@@ -63,7 +60,7 @@ async def registrar_salida(datos: SalidaCreate):
     # Todo o nada: si un tipo no alcanza, se deshacen también los anteriores (ROLLBACK)
     async with database.transaction():
         for detalle in datos.detalles:
-            # Se descuenta SOLO si hay suficiente (RN-14). Si no alcanza, no se
+            # Se descuenta solo si hay suficiente (RN-14). Si no alcanza, no se
             # actualiza ninguna fila y la consulta devuelve None.
             cantidad_resultante = await database.fetch_val(
                 existencias.update()
@@ -106,8 +103,7 @@ async def registrar_salida(datos: SalidaCreate):
     return registrados
 
 
-# ---------- RF-11: Historial de movimientos ----------
-
+# RF-11: historial de movimientos
 @router.get("/movimientos", response_model=list[Movimiento])
 async def listar_movimientos(
     tipo_sanguineo: TipoSanguineo | None = Query(None, description="Ej. O+ (en la URL: O%2B)"),
@@ -132,8 +128,7 @@ async def listar_movimientos(
     return await database.fetch_all(query)
 
 
-# ---------- RF-12: Configurar nivel mínimo ----------
-
+# RF-12: configurar nivel mínimo
 @router.put("/{tipo}/nivel-minimo", response_model=Existencia)
 async def cambiar_nivel_minimo(
     tipo: Annotated[TipoSanguineo, Path(description="Tipo sanguíneo, ej. O+ (en la URL: O%2B)")],

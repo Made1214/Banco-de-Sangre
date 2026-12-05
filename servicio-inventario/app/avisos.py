@@ -35,7 +35,7 @@ async def avisar_alertas(tipo_sanguineo: str) -> None:
 async def guardar_aviso_pendiente(tipo_sanguineo: str) -> None:
     """Anota el aviso para reenviarlo después.
 
-    Basta un aviso por tipo: al reenviarlo se mandan las existencias ACTUALES,
+    Basta un aviso por tipo: al reenviarlo se mandan las existencias actuales,
     no las del momento en que falló.
     """
     ya_existe = await database.fetch_val(

@@ -1,7 +1,7 @@
 """Comunicación con el servicio de inventario (HTTP REST + JSON, RNF-05).
 
 El servicio de solicitudes consulta las existencias y, si aprueba una
-solicitud, le pide al inventario que registre la salida (sección 5.2).
+solicitud, le pide al inventario que registre la salida.
 """
 
 import logging

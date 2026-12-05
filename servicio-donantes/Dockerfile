@@ -1,25 +1,20 @@
-# Imagen base: Python 3.12 en su versión "slim" (ligera)
 FROM python:3.12-slim
 
-# No generar archivos .pyc y mostrar los print/logs al instante
+# Sin archivos .pyc y con los logs saliendo al momento
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# Carpeta de trabajo dentro del contenedor
 WORKDIR /servicio
 
-# Primero se copian e instalan las dependencias.
-# Docker guarda este paso en caché: si solo cambia el código, no reinstala todo.
+# Las dependencias van antes que el código para que Docker use la caché
+# y no las reinstale cada vez que cambia el código
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Luego se copia el código de la aplicación
 COPY app ./app
 COPY tests ./tests
 COPY pytest.ini .
 
-# Puerto interno en el que escucha el servicio
 EXPOSE 8001
 
-# Comando que arranca la API
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]

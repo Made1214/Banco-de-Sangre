@@ -15,7 +15,7 @@ from app.models.solicitud import compatibilidad
 logger = logging.getLogger(__name__)
 
 # RN-08 y RN-09: misma tabla que la Tarea 2 (sección 4).
-# Para cada tipo del receptor, los tipos que puede recibir EN ORDEN DE PREFERENCIA:
+# Para cada tipo del receptor, los tipos que puede recibir en orden de preferencia:
 # primero el mismo tipo y al final O-, por ser donante universal.
 TABLA_COMPATIBILIDAD = {
     "O-":  ["O-"],
@@ -43,11 +43,10 @@ def filas_de_compatibilidad() -> list[dict]:
 
 
 async def cargar_compatibilidad() -> None:
-    """Inserta las 27 combinaciones. Si ya existen, no las duplica.
+    """Inserta las 27 combinaciones sin duplicarlas.
 
-    "ON CONFLICT DO NOTHING": si la combinación (receptor, donante) ya está
-    en la tabla (llave primaria), PostgreSQL la salta en lugar de dar error.
-    Por eso se puede ejecutar en cada arranque sin problema.
+    Con ON CONFLICT DO NOTHING, PostgreSQL salta las que ya existen en vez de
+    dar error, así que se puede ejecutar en cada arranque.
     """
     query = insert(compatibilidad).values(filas_de_compatibilidad()).on_conflict_do_nothing()
     await database.execute(query)

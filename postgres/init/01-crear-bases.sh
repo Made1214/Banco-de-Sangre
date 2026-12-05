@@ -1,14 +1,12 @@
 #!/bin/bash
-# ============================================================
 # Script de inicialización de PostgreSQL.
 # La imagen oficial de postgres ejecuta todo lo que esté en
-# /docker-entrypoint-initdb.d/ SOLO la primera vez, cuando el
+# /docker-entrypoint-initdb.d/ solo la primera vez, cuando el
 # volumen de datos está vacío.
 #
 # Crea una base de datos por microservicio (RNF-04) y un usuario
 # propio para cada una. Cada usuario solo puede conectarse a su
 # base, así ningún servicio puede leer ni escribir en la de otro.
-# ============================================================
 set -e   # Si un comando falla, el script se detiene
 
 crear_base() {

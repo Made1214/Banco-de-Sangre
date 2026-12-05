@@ -18,9 +18,9 @@ from app.schemas.donante import (
     EstadoDonante, TipoSanguineo,
 )
 
-# todas las rutas de donantes son del personal de registro
+# las rutas de donantes son del personal de registro; el administrador entra a todo
 router = APIRouter(prefix="/donantes", tags=["donantes"],
-                   dependencies=[requiere_roles("REGISTRO")])
+                   dependencies=[requiere_roles("REGISTRO", "ADMIN")])
 IdDonante = Annotated[int, Path(gt=0, description="ID positivo del donante")]
 
 
@@ -36,7 +36,7 @@ async def buscar_donante(id: int):
     "",
     response_model=Donante,
     status_code=201,
-    summary="Registrar donante (Personal de registro)",
+    summary="Registrar donante (Personal de registro y administrador)",
     description="CU-01, RF-01 y RF-02.",
 )
 async def registrar_donante(datos: DonanteCreate):
@@ -61,7 +61,7 @@ async def registrar_donante(datos: DonanteCreate):
 @router.get(
     "",
     response_model=list[Donante],
-    summary="Listar y buscar donantes (Personal de registro)",
+    summary="Listar y buscar donantes (Personal de registro y administrador)",
     description="CU-02, RF-03.",
 )
 async def listar_donantes(
@@ -87,7 +87,7 @@ async def listar_donantes(
 @router.get(
     "/{id}",
     response_model=Donante,
-    summary="Consultar un donante (Personal de registro)",
+    summary="Consultar un donante (Personal de registro y administrador)",
     description="CU-02, RF-03.",
 )
 async def obtener_donante(id: IdDonante):
@@ -97,7 +97,7 @@ async def obtener_donante(id: IdDonante):
 @router.put(
     "/{id}",
     response_model=Donante,
-    summary="Actualizar donante (Personal de registro)",
+    summary="Actualizar donante (Personal de registro y administrador)",
     description="CU-03, RF-02 y RF-04.",
 )
 async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
@@ -133,7 +133,7 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     "/{id}/donaciones",
     response_model=Donacion,
     status_code=201,
-    summary="Registrar donación (Personal de registro)",
+    summary="Registrar donación (Personal de registro y administrador)",
     description="CU-04, RF-05 y RF-08.",
 )
 async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
@@ -198,7 +198,7 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
 @router.get(
     "/{id}/donaciones",
     response_model=list[Donacion],
-    summary="Historial de donaciones (Personal de registro)",
+    summary="Historial de donaciones (Personal de registro y administrador)",
     description="CU-02, RF-06.",
 )
 async def historial_donaciones(id: IdDonante):

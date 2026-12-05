@@ -12,3 +12,7 @@ def test_registro_no_crea_solicitudes(cliente):
         "cantidad_unidades": 1, "prioridad": "Normal", "solicitante": "Hospital",
     })
     assert respuesta.status_code == 403
+
+
+def test_administrador_tambien_ve_solicitudes(cliente):
+    assert cliente.get("/solicitudes", headers=encabezado("ADMIN")).status_code == 200

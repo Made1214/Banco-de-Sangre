@@ -47,3 +47,7 @@ def test_token_sin_vencimiento(cliente):
 def test_salud_no_pide_token(cliente):
     del cliente.headers["Authorization"]
     assert cliente.get("/donantes/salud").status_code == 200
+
+
+def test_administrador_tambien_ve_donantes(cliente):
+    assert cliente.get("/donantes", headers=encabezado("ADMIN")).status_code == 200

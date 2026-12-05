@@ -18,9 +18,9 @@ from app.schemas.inventario import (
 
 router = APIRouter(prefix="/inventario", tags=["inventario"])
 
-# SISTEMA es el rol de los tokens que usan los otros servicios al llamar al inventario
+# SISTEMA es el rol de los tokens que usan los otros servicios al llamar al inventario;
+# el administrador entra a todo y es el unico que cambia el nivel minimo
 REGISTRO_ADMIN_SISTEMA = requiere_roles("REGISTRO", "ADMIN", "SISTEMA")
-REGISTRO_SISTEMA = requiere_roles("REGISTRO", "SISTEMA")
 SOLO_ADMIN = requiere_roles("ADMIN")
 
 
@@ -57,7 +57,7 @@ async def consultar_existencias():
     status_code=201,
     summary="Registrar entrada (Sistema)",
     description="La llama el servicio de donantes. CU-04, RF-08. El personal de registro también puede registrar una entrada a mano desde la web.",
-    dependencies=[REGISTRO_SISTEMA],
+    dependencies=[REGISTRO_ADMIN_SISTEMA],
 )
 async def registrar_entrada(datos: EntradaCreate, tareas: BackgroundTasks):
     # si ya se registro esta entrada se devuelve la misma
@@ -106,9 +106,9 @@ async def guardar_entrada(datos: EntradaCreate):
     "/salidas",
     response_model=list[Movimiento],
     status_code=201,
-    summary="Registrar salida (Personal de registro y Sistema)",
+    summary="Registrar salida (Personal de registro, administrador y Sistema)",
     description="El personal de registro la usa para descartes (CU-06) y el servicio de solicitudes al aprobar una solicitud (CU-08). RF-09.",
-    dependencies=[REGISTRO_SISTEMA],
+    dependencies=[REGISTRO_ADMIN_SISTEMA],
 )
 async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
     # si la solicitud ya tiene su salida se devuelve la misma, no se descuenta otra vez

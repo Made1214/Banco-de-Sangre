@@ -17,3 +17,8 @@ def test_solo_admin_cambia_el_minimo(cliente):
 
 def test_otro_servicio_puede_consultar(cliente):
     assert cliente.get("/inventario", headers=encabezado("SISTEMA")).status_code == 200
+
+
+def test_administrador_registra_movimientos(cliente):
+    respuesta = cliente.post("/inventario/entradas", json={"tipo_sanguineo": "O+"}, headers=encabezado("ADMIN"))
+    assert respuesta.status_code == 201

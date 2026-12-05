@@ -1,5 +1,3 @@
-"""Pruebas del servicio de donantes (RNF-11)."""
-
 from datetime import date, timedelta
 
 from app.clientes import inventario
@@ -7,7 +5,6 @@ from app.reglas import calcular_edad
 
 
 def nuevo_donante(**cambios):
-    """Datos válidos de un donante; se pueden cambiar campos para cada prueba."""
     datos = {
         "cedula": "4-725-1890",
         "nombre": "Fernando",
@@ -23,14 +20,10 @@ def nuevo_donante(**cambios):
     return datos
 
 
-# Reglas
-
 def test_calcular_edad():
-    assert calcular_edad(date(2000, 5, 10), date(2026, 5, 9)) == 25   # un día antes del cumpleaños
-    assert calcular_edad(date(2000, 5, 10), date(2026, 5, 10)) == 26  # el día del cumpleaños
+    assert calcular_edad(date(2000, 5, 10), date(2026, 5, 9)) == 25
+    assert calcular_edad(date(2000, 5, 10), date(2026, 5, 10)) == 26
 
-
-# Registrar donante (CU-01)
 
 def test_registrar_donante(donante):
     assert donante["id_donante"] > 0
@@ -39,7 +32,6 @@ def test_registrar_donante(donante):
 
 
 def test_fechas_en_hora_de_panama(donante):
-    # TZ=America/Panama: las fechas y horas se devuelven con el desfase de Panamá (UTC-5)
     assert donante["fecha_registro"].endswith("-05:00")
 
 
@@ -59,7 +51,6 @@ def test_datos_invalidos_indica_campos(cliente):
 
 
 def test_datos_de_contacto_obligatorios(cliente):
-    # RF-01 / RF-02: sin teléfono, correo ni dirección no se registra
     datos = nuevo_donante()
     del datos["telefono"], datos["correo"], datos["direccion"]
     respuesta = cliente.post("/donantes", json=datos)
@@ -76,10 +67,8 @@ def test_menor_de_edad(cliente):
     assert "18 y 65" in respuesta.json()["detail"]
 
 
-# Consultar (CU-02)
-
 def test_consultar_y_filtrar(cliente, donante):
-    cliente.post("/donantes", json=nuevo_donante())  # un A-
+    cliente.post("/donantes", json=nuevo_donante())
 
     por_cedula = cliente.get("/donantes", params={"cedula": "8-1004-668"}).json()
     assert len(por_cedula) == 1
@@ -90,8 +79,6 @@ def test_consultar_y_filtrar(cliente, donante):
     assert cliente.get(f"/donantes/{donante['id_donante']}").status_code == 200
     assert cliente.get("/donantes/999999").status_code == 404
 
-
-# Actualizar (CU-03)
 
 def test_actualizar_contacto_y_estado(cliente, donante):
     id = donante["id_donante"]
@@ -116,24 +103,22 @@ def test_no_cambiar_tipo_con_donaciones(cliente, donante):
     id = donante["id_donante"]
     cliente.post(f"/donantes/{id}/donaciones", json={"numero_constancia": "C-001"})
     respuesta = cliente.put(f"/donantes/{id}", json={"tipo_sanguineo": "B+"})
-    assert respuesta.status_code == 400  # RN-06
+    assert respuesta.status_code == 400
 
-
-# Donaciones (CU-04)
 
 def test_registrar_donacion(cliente, donante):
     respuesta = cliente.post(
         f"/donantes/{donante['id_donante']}/donaciones", json={"numero_constancia": "C-001"}
     )
     assert respuesta.status_code == 201
-    assert respuesta.json()["id_movimiento"] == 999        # vino del inventario simulado
+    assert respuesta.json()["id_movimiento"] == 999
     assert respuesta.json()["fecha_donacion"] == str(date.today())
 
 
 def test_donacion_sin_constancia(cliente, donante):
     respuesta = cliente.post(f"/donantes/{donante['id_donante']}/donaciones", json={})
     assert respuesta.status_code == 422
-    assert respuesta.json()["errores"][0]["campo"] == "numero_constancia"  # RN-18
+    assert respuesta.json()["errores"][0]["campo"] == "numero_constancia"
 
 
 def test_intervalo_90_dias(cliente, donante):
@@ -142,7 +127,7 @@ def test_intervalo_90_dias(cliente, donante):
     cliente.post(url, json={"numero_constancia": "C-001", "fecha_donacion": str(hace_30)})
 
     respuesta = cliente.post(url, json={"numero_constancia": "C-002"})
-    assert respuesta.status_code == 400  # RN-04
+    assert respuesta.status_code == 400
     assert str(hace_30 + timedelta(days=90)) in respuesta.json()["detail"]
 
 
@@ -150,7 +135,7 @@ def test_donante_inactivo_no_dona(cliente, donante):
     id = donante["id_donante"]
     cliente.put(f"/donantes/{id}", json={"estado": "Inactivo"})
     respuesta = cliente.post(f"/donantes/{id}/donaciones", json={"numero_constancia": "C-001"})
-    assert respuesta.status_code == 400  # RN-05
+    assert respuesta.status_code == 400
 
 
 def test_inventario_caido_deshace_donacion(cliente, donante, monkeypatch):
@@ -162,7 +147,6 @@ def test_inventario_caido_deshace_donacion(cliente, donante, monkeypatch):
 
     respuesta = cliente.post(f"/donantes/{id}/donaciones", json={"numero_constancia": "C-001"})
     assert respuesta.status_code == 503
-    # La donación no quedó guardada (ROLLBACK)
     assert cliente.get(f"/donantes/{id}/donaciones").json() == []
 
 
@@ -173,4 +157,4 @@ def test_historial_ordenado(cliente, donante):
     cliente.post(url, json={"numero_constancia": "C-002"})
 
     historial = cliente.get(url).json()
-    assert [d["numero_constancia"] for d in historial] == ["C-002", "C-001"]  # más reciente primero
+    assert [d["numero_constancia"] for d in historial] == ["C-002", "C-001"]

@@ -1,9 +1,4 @@
 <!DOCTYPE html>
-<!--
-  Web del banco de sangre. La sirve el API Gateway (Nginx) en "/".
-  HTML, CSS y JavaScript sin librerías; cada sección llama a la API
-  del microservicio que corresponde a través del gateway.
--->
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -14,7 +9,6 @@
 <body>
 <div class="app">
 
-  <!-- Barra lateral con el menú -->
   <aside class="lateral">
     <div class="marca">
       <span class="marca-logo">
@@ -75,7 +69,6 @@
 
   <main class="contenido">
 
-    <!-- Inicio -->
     <div class="seccion" id="seccion-inicio">
       <div class="cabecera">
         <div>
@@ -127,7 +120,6 @@
       </div>
     </div>
 
-    <!-- Donantes -->
     <div class="seccion" id="seccion-donantes" data-roles="registro">
       <div class="cabecera">
         <div>
@@ -168,7 +160,6 @@
 
         <aside class="panel-lateral" aria-label="Detalle del donante">
 
-          <!-- Formulario de registro (se abre con "+ Nuevo donante") -->
           <section class="tarjeta" id="panel-nuevo-donante" hidden>
             <div class="tarjeta-cabecera">
               <h2>Nuevo donante</h2>
@@ -206,7 +197,6 @@
             </div>
           </section>
 
-          <!-- Detalle del donante elegido en la lista -->
           <div class="panel-lateral" id="panel-donante" hidden>
             <section class="tarjeta" id="detalle-donante"></section>
 
@@ -252,7 +242,6 @@
       </div>
     </div>
 
-    <!-- Inventario -->
     <div class="seccion" id="seccion-inventario" data-roles="registro admin">
       <div class="cabecera">
         <div>
@@ -328,7 +317,6 @@
       </div>
     </div>
 
-    <!-- Solicitudes -->
     <div class="seccion" id="seccion-solicitudes" data-roles="solicitante">
       <div class="cabecera">
         <div>
@@ -413,7 +401,6 @@
       </div>
     </div>
 
-    <!-- Alertas -->
     <div class="seccion" id="seccion-alertas" data-roles="admin">
       <div class="cabecera">
         <div>
@@ -455,7 +442,6 @@
       </details>
     </div>
 
-    <!-- Acerca del sistema y documentación de la API -->
     <div class="seccion" id="seccion-acerca">
       <div class="cabecera">
         <div>
@@ -506,7 +492,6 @@
   </main>
 </div>
 
-  <!-- Primero las funciones comunes, después cada sección y al final inicio.js -->
   <script src="/js/api.js"></script>
   <script src="/js/donantes.js"></script>
   <script src="/js/inventario.js"></script>

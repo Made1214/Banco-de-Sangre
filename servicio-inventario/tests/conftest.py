@@ -1,12 +1,6 @@
-"""Configuración común de las pruebas del inventario.
-
-Con PRUEBAS=1 la base deshace (ROLLBACK) todo al terminar cada prueba. El servicio
-de alertas se cambia por una función falsa que anota los avisos.
-"""
-
 import os
 
-os.environ["PRUEBAS"] = "1"   # tiene que ir antes de importar la app
+os.environ["PRUEBAS"] = "1"  # tiene que ir antes de importar la app
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,13 +12,11 @@ from app.main import app
 
 @pytest.fixture
 def avisos_enviados():
-    """Lista donde la función falsa de alertas guarda cada aviso recibido."""
     return []
 
 
 @pytest.fixture
 def cliente(monkeypatch, avisos_enviados):
-    # Alertas simulado: anota el aviso y responde que llegó bien
     async def notificar_falso(tipo_sanguineo, cantidad_disponible, nivel_minimo):
         avisos_enviados.append((tipo_sanguineo, cantidad_disponible, nivel_minimo))
         return True
@@ -32,8 +24,6 @@ def cliente(monkeypatch, avisos_enviados):
     monkeypatch.setattr(alertas, "notificar", notificar_falso)
 
     with TestClient(app) as c:
-        # Estado inicial conocido: 0 unidades y mínimo 10 en los 8 tipos, sin historial.
-        # Todo se deshace al final (ROLLBACK), así que los datos reales no se pierden.
         c.portal.call(database.execute, "DELETE FROM aviso_pendiente")
         c.portal.call(database.execute, "DELETE FROM movimiento")
         c.portal.call(database.execute,

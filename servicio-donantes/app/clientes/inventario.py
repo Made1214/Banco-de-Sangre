@@ -1,9 +1,3 @@
-"""Comunicación con el servicio de inventario (HTTP REST + JSON, RNF-05).
-
-Al registrar una donación, el servicio de donantes le pide al inventario
-que sume una unidad del tipo sanguíneo del donante (RN-07).
-"""
-
 import asyncio
 import logging
 
@@ -12,25 +6,17 @@ from decouple import config
 
 logger = logging.getLogger(__name__)
 
-# Dentro de Docker el inventario se encuentra por su nombre de servicio
 INVENTARIO_URL = config("INVENTARIO_URL", default="http://inventario:8002")
-TIEMPO_MAXIMO = 5  # segundos
-INTENTOS = 2       # si no hay respuesta, se repite una vez la misma petición
-ESPERA_ENTRE_INTENTOS = 0.5  # segundos
+TIEMPO_MAXIMO = 5
+INTENTOS = 2
+ESPERA_ENTRE_INTENTOS = 0.5
 
 
 class InventarioNoDisponible(Exception):
-    """El inventario no respondió o respondió con error."""
+    pass
 
 
 async def registrar_entrada(tipo_sanguineo: str, id_donacion: int) -> int:
-    """Registra la entrada de 1 unidad y devuelve el id del movimiento creado.
-
-    Si el inventario no responde (o responde con un error 5xx), se repite la misma
-    petición una vez. Es seguro repetirla porque el id de la donación identifica la
-    operación: si el inventario ya la había registrado, devuelve el mismo
-    movimiento y no suma otra unidad (idempotencia).
-    """
     datos = {
         "tipo_sanguineo": tipo_sanguineo,
         "cantidad": 1,
@@ -45,7 +31,7 @@ async def registrar_entrada(tipo_sanguineo: str, id_donacion: int) -> int:
             if respuesta.status_code >= 500:
                 raise httpx.HTTPStatusError("error del inventario", request=respuesta.request,
                                             response=respuesta)
-            respuesta.raise_for_status()          # 4xx: datos rechazados, no se reintenta
+            respuesta.raise_for_status()
             return respuesta.json()["id_movimiento"]
         except (httpx.TransportError, httpx.HTTPStatusError) as error:
             ultimo_error = error

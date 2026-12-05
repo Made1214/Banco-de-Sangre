@@ -1,24 +1,18 @@
-"""Esquemas Pydantic del servicio de solicitudes."""
-
 from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-# RN-01: solo los 8 tipos sanguíneos
 TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
-# asyncpg entrega las fechas en UTC; astimezone() las pasa a la zona del
-# contenedor (TZ=America/Panama) para que la respuesta salga en hora de Panamá
 FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
 Prioridad = Literal["Normal", "Urgente"]
-EstadoSolicitud = Literal["Pendiente", "Aprobada", "Rechazada", "Cancelada"]   # RN-12
+EstadoSolicitud = Literal["Pendiente", "Aprobada", "Rechazada", "Cancelada"]
 
 Texto120 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=120)]
 
 
 class SolicitudCreate(BaseModel):
-    """Datos para registrar una solicitud de sangre (RF-13)."""
     nombre_receptor: Texto120
     tipo_sanguineo_receptor: TipoSanguineo
     cantidad_unidades: int = Field(ge=1, le=100)
@@ -27,7 +21,6 @@ class SolicitudCreate(BaseModel):
 
 
 class DetalleAsignado(BaseModel):
-    """Unidades asignadas de un tipo sanguíneo (RF-17)."""
     model_config = ConfigDict(from_attributes=True)
     tipo_sanguineo_asignado: str
     cantidad_asignada: int
@@ -35,7 +28,6 @@ class DetalleAsignado(BaseModel):
 
 
 class Solicitud(BaseModel):
-    """Lo que devuelve la API: la solicitud con sus unidades asignadas."""
     model_config = ConfigDict(from_attributes=True)
     id_solicitud: int
     nombre_receptor: str

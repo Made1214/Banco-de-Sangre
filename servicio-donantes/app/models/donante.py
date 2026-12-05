@@ -1,9 +1,3 @@
-"""Definición de las tablas de donantes_db con SQLAlchemy (igual que en clase).
-
-Las tablas ya existen en PostgreSQL (las crea postgres/init/sql/donantes_db.sql);
-aquí solo las describimos para poder armar las consultas desde Python.
-"""
-
 from sqlalchemy import CHAR, Column, Date, DateTime, ForeignKey, Integer, String, Table
 
 from app.database import metadata
@@ -34,5 +28,5 @@ donaciones = Table(
     Column("fecha_donacion", Date, nullable=False),
     Column("numero_constancia", String(20), nullable=False),
     Column("observaciones", String(200)),
-    Column("id_movimiento", Integer),  # referencia lógica al inventario
+    Column("id_movimiento", Integer),
 )

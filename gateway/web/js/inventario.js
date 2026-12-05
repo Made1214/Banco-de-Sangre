@@ -1,14 +1,5 @@
-// Sección Inventario -> servicio de inventario (/inventario)
-//   GET  /inventario                         existencias por tipo
-//   PUT  /inventario/{tipo}/nivel-minimo     cambiar nivel mínimo
-//   POST /inventario/entradas                entrada de 1 unidad
-//   POST /inventario/salidas                 salida (solicitud o descarte)
-//   GET  /inventario/movimientos?filtros     historial de movimientos
-
 const MSG_INVENTARIO = "msg-inventario";
 
-
-// Existencias
 async function cargarExistencias() {
   const caja = document.getElementById("existencias");
   const resumen = document.getElementById("existencias-resumen");
@@ -60,7 +51,6 @@ async function cargarExistencias() {
 async function cambiarNivelMinimo(tipo, fila) {
   const valor = document.getElementById("minimo-" + fila).value;
   try {
-    // El "+" de "O+" debe ir codificado en la URL (%2B)
     await llamarApi("PUT", "/inventario/" + encodeURIComponent(tipo) + "/nivel-minimo",
                     { nivel_minimo: Number(valor) });
     mostrarMensaje(MSG_INVENTARIO, "Nivel mínimo de " + tipo + " cambiado a " + valor + ".", "exito");
@@ -70,8 +60,6 @@ async function cambiarNivelMinimo(tipo, fila) {
   }
 }
 
-
-// Pestañas Salida / Entrada del formulario de movimientos
 function elegirMovimiento(tipo) {
   mostrar("form-salida", tipo === "salida");
   mostrar("form-entrada", tipo === "entrada");
@@ -79,8 +67,6 @@ function elegirMovimiento(tipo) {
   document.getElementById("pestana-entrada").classList.toggle("activo", tipo === "entrada");
 }
 
-
-// Entrada (1 unidad, RN-07)
 async function registrarEntrada(evento) {
   evento.preventDefault();
   const datos = leerFormulario(evento.target);
@@ -98,9 +84,6 @@ async function registrarEntrada(evento) {
   }
 }
 
-
-// Salida
-// La API recibe una lista "detalles"; esta web envía un tipo por salida.
 async function registrarSalida(evento) {
   evento.preventDefault();
   const datos = leerFormulario(evento.target);
@@ -123,8 +106,6 @@ async function registrarSalida(evento) {
   }
 }
 
-
-// Movimientos
 async function buscarMovimientos(evento) {
   if (evento) {
     evento.preventDefault();

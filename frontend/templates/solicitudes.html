@@ -76,7 +76,20 @@
       <form method="post" action="{{ url_for('solicitudes') }}" class="formulario">
         {{ csrf() }}
         <div class="campos dos">
-          <label class="campo-ancho">Nombre del paciente <input name="nombre_receptor" value="{{ nueva.nombre_receptor }}" minlength="3" maxlength="120" required></label>
+          {# al escribir el navegador sugiere los pacientes de solicitudes anteriores;
+             si se elige uno se llenan solos su tipo de sangre y el solicitante #}
+          <label class="campo-ancho">Nombre del paciente
+            <input name="nombre_receptor" value="{{ nueva.nombre_receptor }}" minlength="3" maxlength="120" required
+                   list="pacientes" autocomplete="off" placeholder="Escriba un nombre nuevo o elija uno anterior"
+                   oninput="const elegido = [...this.list.options].find(o => o.value === this.value);
+                            if (elegido) {
+                              this.form.tipo_sanguineo_receptor.value = elegido.dataset.tipo;
+                              this.form.solicitante.value = elegido.dataset.solicitante;
+                            }">
+          </label>
+          <datalist id="pacientes">
+            {% for p in pacientes %}<option value="{{ p.nombre_receptor }}" data-tipo="{{ p.tipo_sanguineo_receptor }}" data-solicitante="{{ p.solicitante }}">{{ p.tipo_sanguineo_receptor }} · {{ p.solicitante }}</option>{% endfor %}
+          </datalist>
           <label>Tipo de sangre
             <select name="tipo_sanguineo_receptor">{% for t in TIPOS %}<option {{ 'selected' if nueva.tipo_sanguineo_receptor == t }}>{{ t }}</option>{% endfor %}</select>
           </label>

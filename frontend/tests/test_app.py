@@ -33,6 +33,7 @@ class FrontendTests(unittest.TestCase):
         self.roles = ["REGISTRO"]
         self.alertas = []
         self.donaciones = []
+        self.solicitudes = []
         self.alertas_apagado = False
         self.donantes_apagado = False
         self.patcher = patch.object(portal, "call_api", side_effect=self.api)
@@ -80,6 +81,8 @@ class FrontendTests(unittest.TestCase):
         if path == "/inventario":
             return [{"tipo_sanguineo": t, "cantidad_disponible": 3, "nivel_minimo": 10,
                      "fecha_actualizacion": "2026-12-05T10:00:00-05:00"} for t in portal.TIPOS]
+        if path == "/solicitudes" and method == "GET":
+            return self.solicitudes
         if path in ("/alertas", "/solicitudes", "/inventario/movimientos"):
             return []
         if path.endswith("/nivel-minimo") and method == "PUT":
@@ -233,6 +236,23 @@ class FrontendTests(unittest.TestCase):
             "csrf": self.csrf(), "tipo_sanguineo": "O+", "cantidad": "1", "motivo": "Descarte"})
         self.assertNotEqual(respuesta.status_code, 403)
         self.assertIn("/inventario/salidas", [c[0] for c in self.escrituras()])
+
+    def test_nueva_solicitud_sugiere_pacientes_anteriores(self):
+        base = {"cantidad_unidades": 1, "prioridad": "Normal", "estado": "Aprobada",
+                "motivo_rechazo": None, "fecha_resolucion": None}
+        self.solicitudes = [
+            {**base, "id_solicitud": 1, "nombre_receptor": "Luis Pérez", "tipo_sanguineo_receptor": "A+",
+             "solicitante": "Hospital Santo Tomás", "fecha_solicitud": "2026-12-01T10:00:00-05:00"},
+            {**base, "id_solicitud": 2, "nombre_receptor": "luis pérez ", "tipo_sanguineo_receptor": "A+",
+             "solicitante": "Hospital del Niño", "fecha_solicitud": "2026-12-03T10:00:00-05:00"},
+        ]
+        self.roles = ["SOLICITANTE"]
+        self.login()
+        html = self.client.get("/app/solicitudes?nueva=1").get_data(as_text=True)
+        self.assertIn('<datalist id="pacientes">', html)
+        # el nombre repetido sale una sola vez, con el solicitante de la solicitud mas reciente
+        self.assertEqual(html.count('data-tipo="A+"'), 1)
+        self.assertIn('data-solicitante="Hospital del Niño"', html)
 
     def test_registro_no_cambia_el_minimo(self):
         self.login()

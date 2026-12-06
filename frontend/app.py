@@ -544,7 +544,18 @@ def pagina_solicitudes(user, token, seleccionada=None, nueva=None, mostrar_nueva
     conteo = {estado: sum(1 for s in todas if s["estado"] == estado)
               for estado in ("Pendiente", "Aprobada", "Rechazada", "Cancelada")}
     return render_template("solicitudes.html", user=user, rows=rows, filtros=filtros, conteo=conteo,
-                           seleccionada=seleccionada, nueva=nueva or {}, mostrar_nueva=mostrar_nueva)
+                           seleccionada=seleccionada, nueva=nueva or {}, mostrar_nueva=mostrar_nueva,
+                           pacientes=pacientes_anteriores(todas))
+
+
+def pacientes_anteriores(solicitudes):
+    """Pacientes que ya tuvieron una solicitud, para elegirlos en el formulario.
+    No hay tabla de pacientes: se toman de las solicitudes y, si un nombre se repite,
+    queda la solicitud mas reciente (su tipo de sangre y su solicitante)."""
+    pacientes = {}
+    for s in sorted(solicitudes, key=lambda s: s["fecha_solicitud"]):
+        pacientes[s["nombre_receptor"].strip().lower()] = s
+    return sorted(pacientes.values(), key=lambda s: s["nombre_receptor"].lower())
 
 
 @app.route("/app/solicitudes", methods=["GET", "POST"])

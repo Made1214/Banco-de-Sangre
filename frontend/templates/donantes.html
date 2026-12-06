@@ -17,6 +17,7 @@
 </header>
 
 <div class="dos-paneles">
+  <div class="columna">
   <section class="tarjeta sin-relleno">
     {# los filtros van por GET, asi la busqueda queda en la URL #}
     <form method="get" action="{{ url_for('donantes') }}" class="filtros">
@@ -62,7 +63,37 @@
     </div>
   </section>
 
-  <aside class="panel-lateral">
+  {# el historial va debajo de la tabla porque ahi hay espacio para sus columnas #}
+  {% if seleccionado and not mostrar_nuevo %}
+  <section class="tarjeta sin-relleno">
+    <div class="tarjeta-cabecera">
+      <h3>Historial de donaciones · {{ seleccionado.nombre }} {{ seleccionado.apellido }}</h3>
+      <span class="debil">{{ donaciones | length if donaciones else 0 }} en total</span>
+    </div>
+    {% if donaciones %}
+    <div class="tabla-caja">
+      <table>
+        <thead><tr><th>Fecha</th><th>Constancia</th><th>Observaciones</th><th>N.º</th></tr></thead>
+        <tbody>
+          {% for x in donaciones %}
+          <tr>
+            <td>{{ x.fecha_donacion | fecha }}</td>
+            <td class="mono">{{ x.numero_constancia }}</td>
+            <td class="{{ 'debil' if not x.observaciones }}">{{ x.observaciones or "Sin observaciones" }}</td>
+            <td class="debil">#{{ x.id_donacion }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ vacio("Sin donaciones todavía", "Las donaciones registradas aparecerán aquí.") }}
+    {% endif %}
+  </section>
+  {% endif %}
+  </div>
+
+  <aside class="panel-lateral suelto">
     {% if mostrar_nuevo %}
     <section class="tarjeta">
       <div class="tarjeta-cabecera">
@@ -109,10 +140,15 @@
         </div>
         {{ pildora(d.estado) }}
       </div>
+      <div class="resumen">
+        <div><b>{{ donaciones | length if donaciones else 0 }}</b><span>Donaciones</span></div>
+        <div><b>{{ donaciones[0].fecha_donacion | fecha if donaciones else "Ninguna" }}</b><span>Última donación</span></div>
+      </div>
       <dl class="datos">
+        <div><dt>Nacimiento</dt><dd>{{ d.fecha_nacimiento | fecha }}</dd></div>
+        <div><dt>Sexo</dt><dd>{{ "Femenino" if d.sexo == "F" else "Masculino" }}</dd></div>
         <div><dt>Teléfono</dt><dd>{{ d.telefono }}</dd></div>
-        <div><dt>Nacimiento</dt><dd>{{ d.fecha_nacimiento | fecha }} · {{ d.sexo }}</dd></div>
-        <div class="campo-ancho"><dt>Correo</dt><dd>{{ d.correo }}</dd></div>
+        <div><dt>Correo</dt><dd>{{ d.correo }}</dd></div>
         <div class="campo-ancho"><dt>Dirección</dt><dd>{{ d.direccion }}</dd></div>
         <div><dt>Registrado</dt><dd>{{ d.fecha_registro | fecha }}</dd></div>
         <div><dt>Actualizado</dt><dd>{{ d.fecha_actualizacion | fecha }}</dd></div>
@@ -121,7 +157,7 @@
 
     {% if edita %}
     <section class="tarjeta">
-      <h3>Registrar donación</h3>
+      <h3>{{ icono("gota", "titulo-icono rojo") }} Registrar donación</h3>
       <form method="post" action="{{ url_for('registrar_donacion', id=d.id_donante) }}" class="formulario">
         {{ csrf() }}
         <div class="campos dos">
@@ -139,25 +175,13 @@
     </section>
     {% endif %}
 
-    <section class="tarjeta">
-      <h3>Historial de donaciones</h3>
-      {% if donaciones %}
-        <ol class="linea-tiempo">
-          {% for x in donaciones %}
-          <li>
-            <b>{{ x.fecha_donacion | fecha }} · constancia {{ x.numero_constancia }}</b>
-            <span>{{ x.observaciones or "Sin observaciones" }} · #{{ x.id_donacion }}</span>
-          </li>
-          {% endfor %}
-        </ol>
-      {% else %}
-        {{ vacio("Sin donaciones todavía", "Las donaciones registradas aparecerán aquí.") }}
-      {% endif %}
-    </section>
-
     {% if edita %}
-    <section class="tarjeta">
-      <h3>Actualizar datos</h3>
+    <details class="tarjeta plegable">
+      <summary>
+        {{ icono("editar", "titulo-icono gris") }}
+        <span><b>Actualizar datos</b><small>Teléfono, correo, dirección, estado y tipo</small></span>
+        {{ icono("abajo", "flechita") }}
+      </summary>
       <form method="post" action="{{ url_for('actualizar_donante', id=d.id_donante) }}" class="formulario">
         {{ csrf() }}
         <div class="campos dos">
@@ -175,7 +199,7 @@
         {% if donaciones %}<p class="nota">El tipo de sangre ya no se puede cambiar porque el donante tiene donaciones registradas.</p>{% endif %}
         <div class="botones"><button class="boton secundario" type="submit">Guardar cambios</button></div>
       </form>
-    </section>
+    </details>
     {% endif %}
 
     {% else %}

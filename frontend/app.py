@@ -577,16 +577,25 @@ def cancelar_solicitud(user, token, id):
 
 
 # alertas: CU-10 y CU-11
+ESTADOS_ALERTA = ["Activa", "Atendida", "Resuelta"]
+
+
 @app.get("/app/alertas")
 @login_required
 @requiere_rol("alertas")
 def alertas(user, token):
-    vista = "historial" if request.args.get("vista") == "historial" else "abiertas"
     tipo = request.args.get("tipo_sanguineo", "")
-    rows = buscar("/alertas", token, solo_abiertas=str(vista == "abiertas").lower(), tipo_sanguineo=tipo)
+    estado = request.args.get("estado", "")
+    if estado not in ESTADOS_ALERTA:
+        estado = ""
+    rows = buscar("/alertas", token, solo_abiertas="false", tipo_sanguineo=tipo)
+    if estado:
+        rows = [a for a in rows if a["estado"] == estado]
+    # primero lo que falta atender; dentro de cada estado siguen de la mas nueva a la mas vieja
     orden = {"Activa": 0, "Atendida": 1, "Resuelta": 2}
     rows.sort(key=lambda a: orden.get(a["estado"], 3))
-    return render_template("alertas.html", user=user, rows=rows, vista=vista, tipo=tipo)
+    return render_template("alertas.html", user=user, rows=rows, tipo=tipo,
+                           estado=estado, ESTADOS_ALERTA=ESTADOS_ALERTA)
 
 
 @app.post("/app/alertas/<int:id>/atender")
@@ -596,9 +605,9 @@ def atender_alerta(user, token, id):
     enviar(f"/alertas/{id}/atender", "PATCH", token,
            json={"observacion": request.form.get("observacion", "").strip()},
            exito=f"Alerta {id} marcada como atendida.")
-    # se vuelve a la misma vista y al mismo filtro que tenia abiertos
-    return redirect(url_for("alertas", vista=request.form.get("vista") or None,
-                            tipo_sanguineo=request.form.get("tipo_sanguineo") or None))
+    # se vuelve con los mismos filtros que tenia puestos
+    return redirect(url_for("alertas", tipo_sanguineo=request.form.get("tipo_sanguineo") or None,
+                            estado=request.form.get("estado") or None))
 
 
 # estado de los servicios y enlaces a Swagger

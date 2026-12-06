@@ -6,14 +6,13 @@
   <div>
     <span class="cabecera-sobre">Avisos</span>
     <h1>Alertas de existencias</h1>
-    <p>El sistema las abre cuando un tipo de sangre queda por debajo de su mínimo y las cierra solo cuando las existencias se recuperan.</p>
+    <p>El sistema las abre cuando un tipo de sangre queda por debajo de su mínimo y las cierra solo cuando las existencias se recuperan. Primero salen las que falta atender.</p>
   </div>
   <form method="get" action="{{ url_for('alertas') }}" class="acciones">
-    <div class="pestanas" role="tablist" aria-label="Qué alertas ver">
-      <a href="{{ url_for('alertas', vista='abiertas', tipo_sanguineo=tipo) }}" class="{{ 'activo' if vista == 'abiertas' }}">Abiertas</a>
-      <a href="{{ url_for('alertas', vista='historial', tipo_sanguineo=tipo) }}" class="{{ 'activo' if vista == 'historial' }}">Historial</a>
-    </div>
-    <input type="hidden" name="vista" value="{{ vista }}">
+    <select name="estado" aria-label="Estado" onchange="this.form.submit()">
+      <option value="">Todos los estados</option>
+      {% for e in ESTADOS_ALERTA %}<option {{ 'selected' if estado == e }}>{{ e }}</option>{% endfor %}
+    </select>
     <select name="tipo_sanguineo" aria-label="Tipo sanguíneo" onchange="this.form.submit()">
       <option value="">Todos los tipos</option>
       {% for t in TIPOS %}<option {{ 'selected' if tipo == t }}>{{ t }}</option>{% endfor %}
@@ -48,8 +47,8 @@
     {% if a.estado == "Activa" %}
       <form method="post" action="{{ url_for('atender_alerta', id=a.id_alerta) }}" class="formulario">
         {{ csrf() }}
-        <input type="hidden" name="vista" value="{{ vista }}">
         <input type="hidden" name="tipo_sanguineo" value="{{ tipo }}">
+        <input type="hidden" name="estado" value="{{ estado }}">
         <label>Observación <textarea name="observacion" rows="2" minlength="3" maxlength="200" placeholder="Ej.: se pidió reposición al proveedor" required></textarea></label>
         <div class="botones"><button class="boton" type="submit">{{ icono("check") }} Marcar como atendida</button></div>
       </form>
@@ -63,7 +62,11 @@
 </div>
 {% else %}
 <section class="tarjeta">
-  {{ vacio("No hay alertas abiertas" if vista == "abiertas" else "No hay alertas registradas", "Ningún tipo de sangre está por debajo de su mínimo.", "check") }}
+  {% if estado or tipo %}
+    {{ vacio("No hay alertas con esos filtros", "Prueba con otro estado o tipo de sangre.", "check") }}
+  {% else %}
+    {{ vacio("No hay alertas registradas", "Ningún tipo de sangre está por debajo de su mínimo.", "check") }}
+  {% endif %}
 </section>
 {% endif %}
 {% endblock %}

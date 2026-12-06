@@ -28,6 +28,7 @@ class FrontendTests(unittest.TestCase):
         self.client = portal.app.test_client()
         self.calls = []
         self.roles = ["REGISTRO"]
+        self.alertas = []
         self.patcher = patch.object(portal, "call_api", side_effect=self.api)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -61,6 +62,8 @@ class FrontendTests(unittest.TestCase):
             return []
         if path == "/alertas/5/atender":
             return {}
+        if path == "/alertas":
+            return self.alertas
         if path == "/inventario":
             return [{"tipo_sanguineo": t, "cantidad_disponible": 3, "nivel_minimo": 10,
                      "fecha_actualizacion": "2026-12-05T10:00:00-05:00"} for t in portal.TIPOS]
@@ -227,9 +230,27 @@ class FrontendTests(unittest.TestCase):
         self.roles = ["ADMIN"]
         self.login()
         respuesta = self.client.post("/app/alertas/5/atender", data={
-            "csrf": self.csrf(), "observacion": "Se pidió reposición", "vista": "historial", "tipo_sanguineo": "A-"})
-        self.assertIn("vista=historial", respuesta.headers["Location"])
+            "csrf": self.csrf(), "observacion": "Se pidió reposición", "tipo_sanguineo": "A-",
+            "estado": "Activa"})
+        self.assertIn("estado=Activa", respuesta.headers["Location"])
         self.assertIn("tipo_sanguineo=A-", respuesta.headers["Location"])
+
+    def test_alertas_filtradas_por_estado(self):
+        def alerta(id_alerta, estado):
+            return {"id_alerta": id_alerta, "tipo_sanguineo": "O+", "estado": estado,
+                    "cantidad_detectada": 12, "nivel_minimo": 10, "mensaje": "", "observacion": None,
+                    "fecha_generacion": "2026-12-05T10:00:00-05:00",
+                    "fecha_cierre": "2026-12-06T10:00:00-05:00" if estado == "Resuelta" else None}
+        self.alertas = [alerta(1, "Resuelta"), alerta(2, "Activa"), alerta(3, "Atendida")]
+        self.roles = ["ADMIN"]
+        self.login()
+        todas = self.client.get("/app/alertas").get_data(as_text=True)
+        # salen todas y la activa va primero
+        self.assertLess(todas.index("Alerta #2"), todas.index("Alerta #3"))
+        self.assertLess(todas.index("Alerta #3"), todas.index("Alerta #1"))
+        resueltas = self.client.get("/app/alertas?estado=Resuelta").get_data(as_text=True)
+        self.assertIn("Alerta #1", resueltas)
+        self.assertNotIn("Alerta #2", resueltas)
 
     def test_login_permite_ver_la_contrasena(self):
         html = self.client.get("/app/").get_data(as_text=True)

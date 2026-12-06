@@ -35,15 +35,19 @@
     <div class="alerta-cabeza">
       {{ gota(a.tipo_sanguineo) }}
       <div class="alerta-texto">
-        <b>{% if a.estado == "Resuelta" %}Existencias repuestas{% elif a.cantidad_detectada == 0 %}Sin unidades{% else %}Bajo el mínimo{% endif %}</b>
-        <span>Alerta #{{ a.id_alerta }} · {{ a.fecha_generacion | fecha }}</span>
+        <b>{% if a.estado == "Resuelta" %}Alerta cerrada{% elif a.cantidad_detectada == 0 %}Sin unidades{% else %}Bajo el mínimo{% endif %}</b>
+        <span>Alerta #{{ a.id_alerta }} · abierta el {{ a.fecha_generacion | fecha }}</span>
       </div>
       {{ pildora(a.estado) }}
     </div>
+    {# la barra solo se muestra mientras la alerta sigue abierta; en una cerrada
+       los numeros son los del momento del cierre, no las existencias de hoy #}
+    {% if a.estado != "Resuelta" %}
     <div>
-      <div class="alerta-nivel"><b>{{ a.cantidad_detectada }} de {{ a.nivel_minimo }} unidades</b>{% if faltan > 0 %}<span>faltan {{ faltan }}</span>{% endif %}</div>
+      <div class="alerta-nivel"><b>Hay {{ a.cantidad_detectada }} {{ "unidad" if a.cantidad_detectada == 1 else "unidades" }}, el mínimo es {{ a.nivel_minimo }}</b>{% if faltan > 0 %}<span>faltan {{ faltan }}</span>{% endif %}</div>
       {{ barra(a.cantidad_detectada, a.nivel_minimo) }}
     </div>
+    {% endif %}
     {% if a.estado == "Activa" %}
       <form method="post" action="{{ url_for('atender_alerta', id=a.id_alerta) }}" class="formulario">
         {{ csrf() }}
@@ -55,7 +59,10 @@
     {% elif a.estado == "Atendida" %}
       <div class="recuadro aviso"><b>Observación:</b> {{ a.observacion }}<br><small>Sigue abierta hasta que las existencias alcancen el mínimo.</small></div>
     {% else %}
-      <div class="recuadro ok">Cerrada el {{ a.fecha_cierre | fecha }}{% if a.observacion %} · {{ a.observacion }}{% endif %}</div>
+      <div class="recuadro ok">
+        Se cerró el {{ a.fecha_cierre | fecha }}. En ese momento había {{ a.cantidad_detectada }} {{ "unidad" if a.cantidad_detectada == 1 else "unidades" }} y el mínimo era {{ a.nivel_minimo }}.
+        {% if a.observacion %}<br><small>Observación: {{ a.observacion }}</small>{% endif %}
+      </div>
     {% endif %}
   </article>
   {% endfor %}

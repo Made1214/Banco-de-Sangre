@@ -519,8 +519,16 @@ def cambiar_minimo(user, token):
     if tipo not in TIPOS:
         abort(400)
     nivel = request.form.get("nivel_minimo", type=int)
-    enviar(f"/inventario/{tipo.replace('+', '%2B')}/nivel-minimo", "PUT", token,
-           json={"nivel_minimo": nivel}, exito=f"Nivel mínimo de {tipo} actualizado a {nivel}.")
+    if enviar(f"/inventario/{tipo.replace('+', '%2B')}/nivel-minimo", "PUT", token,
+              json={"nivel_minimo": nivel}):
+        # el inventario guarda el aviso y lo reenvia solo, pero si alertas esta apagado
+        # las alertas no cambian hasta que vuelva
+        try:
+            call_api("/alertas/salud")
+            flash(f"Nivel mínimo de {tipo} actualizado a {nivel}.", "success")
+        except APIError:
+            flash(f"Nivel mínimo de {tipo} actualizado a {nivel}. El servicio de alertas no responde: "
+                  "las alertas se actualizarán cuando vuelva a funcionar.", "error")
     return redirect(url_for("inventario"))
 
 

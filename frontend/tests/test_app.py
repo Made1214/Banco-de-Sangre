@@ -33,6 +33,7 @@ class FrontendTests(unittest.TestCase):
         self.roles = ["REGISTRO"]
         self.alertas = []
         self.donaciones = []
+        self.alertas_apagado = False
         self.patcher = patch.object(portal, "call_api", side_effect=self.api)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -78,6 +79,10 @@ class FrontendTests(unittest.TestCase):
                      "fecha_actualizacion": "2026-12-05T10:00:00-05:00"} for t in portal.TIPOS]
         if path in ("/alertas", "/solicitudes", "/inventario/movimientos"):
             return []
+        if path.endswith("/nivel-minimo") and method == "PUT":
+            return {"tipo_sanguineo": "B+", "nivel_minimo": kwargs["json"]["nivel_minimo"]}
+        if path == "/alertas/salud" and self.alertas_apagado:
+            raise portal.APIError("La API devolvió una respuesta inválida.", 502)
         if path.endswith("/salud"):
             return {"estado": "activo"}
         raise AssertionError(f"ruta no simulada: {method} {path}")
@@ -224,6 +229,18 @@ class FrontendTests(unittest.TestCase):
         respuesta = self.client.post("/app/inventario/minimo", data={"csrf": self.csrf(), "tipo_sanguineo": "O+", "nivel_minimo": "5"})
         self.assertEqual(respuesta.status_code, 403)
         self.assertFalse(self.escrituras())
+
+    def test_minimo_avisa_si_alertas_esta_apagado(self):
+        self.roles = ["ADMIN"]
+        self.login()
+        datos = {"csrf": self.csrf(), "tipo_sanguineo": "B+", "nivel_minimo": "0"}
+        html = self.client.post("/app/inventario/minimo", data=datos, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("Nivel mínimo de B+ actualizado a 0.", html)
+        self.assertNotIn("alertas no responde", html)
+
+        self.alertas_apagado = True
+        html = self.client.post("/app/inventario/minimo", data=datos, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("El servicio de alertas no responde", html)
 
     def test_paginas_de_error_en_espanol(self):
         self.login()

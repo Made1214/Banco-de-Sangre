@@ -34,6 +34,7 @@ class FrontendTests(unittest.TestCase):
         self.alertas = []
         self.donaciones = []
         self.alertas_apagado = False
+        self.donantes_apagado = False
         self.patcher = patch.object(portal, "call_api", side_effect=self.api)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -51,6 +52,8 @@ class FrontendTests(unittest.TestCase):
             if kwargs["json"]["cedula"] == "mala":
                 raise portal.APIError("Datos inválidos: cedula - Formato inválido.", 422)
             return {**DONANTE, "id_donante": 7}
+        if path == "/donantes" and self.donantes_apagado:
+            raise portal.APIError("La API devolvió una respuesta inválida.", 502)
         if path == "/donantes":
             return [DONANTE]
         if path == "/donantes/1" and method == "PUT":
@@ -189,6 +192,13 @@ class FrontendTests(unittest.TestCase):
             respuesta = self.client.get("/app/donantes")
             self.assertEqual(respuesta.status_code, 503)
             self.assertIn("API apagada", respuesta.get_data(as_text=True))
+
+    def test_inicio_dice_que_servicio_no_responde(self):
+        self.login()
+        self.donantes_apagado = True
+        html = self.client.get("/app/inicio").get_data(as_text=True)
+        self.assertIn("El servicio de donantes no responde", html)
+        self.assertNotIn("El servicio de inventario no responde", html)
 
     def test_cada_rol_entra_a_sus_paginas(self):
         for roles, paginas in [(["REGISTRO"], ["/app/inicio", "/app/donantes", "/app/donantes/1", "/app/inventario", "/app/acerca"]),

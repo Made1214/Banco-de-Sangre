@@ -14,10 +14,8 @@ def test_registro_no_crea_solicitudes(cliente):
     assert respuesta.status_code == 403
 
 
-def test_administrador_consulta_pero_no_modifica(cliente):
+def test_administrador_tambien_registra(cliente):
     admin = encabezado("ADMIN")
     assert cliente.get("/solicitudes", headers=admin).status_code == 200
-    # registrar, reintentar y cancelar son del personal solicitante (CU-08, CU-09)
-    assert cliente.post("/solicitudes", json={}, headers=admin).status_code == 403
-    assert cliente.post("/solicitudes/1/reevaluar", headers=admin).status_code == 403
-    assert cliente.patch("/solicitudes/1/cancelar", headers=admin).status_code == 403
+    # 422 porque faltan datos: paso el control de permisos
+    assert cliente.post("/solicitudes", json={}, headers=admin).status_code == 422

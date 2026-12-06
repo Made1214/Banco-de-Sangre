@@ -18,10 +18,9 @@ from app.schemas.donante import (
     EstadoDonante, TipoSanguineo,
 )
 
-# el personal de registro trabaja con los donantes; el administrador solo los consulta
+# las rutas de donantes son del personal de registro; el administrador entra a todo
 router = APIRouter(prefix="/donantes", tags=["donantes"],
                    dependencies=[requiere_roles("REGISTRO", "ADMIN")])
-SOLO_REGISTRO = requiere_roles("REGISTRO")
 IdDonante = Annotated[int, Path(gt=0, description="ID positivo del donante")]
 
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
@@ -44,9 +43,8 @@ async def buscar_donante(id: int):
     "",
     response_model=Donante,
     status_code=201,
-    summary="Registrar donante (Personal de registro)",
+    summary="Registrar donante (Personal de registro y administrador)",
     description="CU-01, RF-01 y RF-02.",
-    dependencies=[SOLO_REGISTRO],
 )
 async def registrar_donante(datos: DonanteCreate):
     # RN-03: edad al registrarse
@@ -106,9 +104,8 @@ async def obtener_donante(id: IdDonante):
 @router.put(
     "/{id}",
     response_model=Donante,
-    summary="Actualizar donante (Personal de registro)",
+    summary="Actualizar donante (Personal de registro y administrador)",
     description="CU-03, RF-02 y RF-04.",
-    dependencies=[SOLO_REGISTRO],
 )
 async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     # solo se cambian los campos que se enviaron
@@ -143,9 +140,8 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     "/{id}/donaciones",
     response_model=Donacion,
     status_code=201,
-    summary="Registrar donación (Personal de registro)",
+    summary="Registrar donación (Personal de registro y administrador)",
     description="CU-04, RF-05 y RF-08.",
-    dependencies=[SOLO_REGISTRO],
 )
 async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
     donante = await buscar_donante(id)

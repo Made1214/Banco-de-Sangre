@@ -47,15 +47,15 @@ NOMBRE_ROL = {
 }
 
 # que roles entran a cada seccion y quien hace cada accion (los mismos permisos que
-# revisa la API). El administrador consulta todo, pero cada accion la hace el actor
-# del caso de uso: registro con los donantes, el solicitante con las solicitudes
+# revisa la API). El administrador entra a todo y puede hacer cualquier accion;
+# los demas solo lo de su trabajo
 PERMISOS = {
     "donantes": ["REGISTRO", "ADMIN"],
     "inventario": ["REGISTRO", "ADMIN"],
     "solicitudes": ["SOLICITANTE", "ADMIN"],
-    "editar_donantes": ["REGISTRO"],
-    "descartar": ["REGISTRO"],
-    "editar_solicitudes": ["SOLICITANTE"],
+    "editar_donantes": ["REGISTRO", "ADMIN"],
+    "descartar": ["REGISTRO", "ADMIN"],
+    "editar_solicitudes": ["SOLICITANTE", "ADMIN"],
     "nivel_minimo": ["ADMIN"],
     "alertas": ["ADMIN"],
     "estado": ["ADMIN"],

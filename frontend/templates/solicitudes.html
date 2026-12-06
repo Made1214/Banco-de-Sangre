@@ -2,7 +2,7 @@
 {% from "macros.html" import icono, pildora, gota, chip_tipo, vacio, csrf %}
 {% block title %}Solicitudes{% endblock %}
 {% block content %}
-{# el administrador consulta; registrar, reintentar y cancelar es del personal solicitante #}
+{# registran, reintentan y cancelan el personal solicitante y el administrador #}
 {% set edita = puede(user, "editar_solicitudes") %}
 <header class="cabecera">
   <div>

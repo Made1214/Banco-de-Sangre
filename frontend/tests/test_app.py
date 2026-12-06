@@ -180,19 +180,18 @@ class FrontendTests(unittest.TestCase):
         self.assertIn("Alertas sin atender", html)
         self.assertIn("Solicitudes de hoy", html)
 
-    def test_administrador_consulta_pero_no_modifica(self):
+    def test_administrador_tambien_registra(self):
         self.roles = ["ADMIN"]
         self.login()
         html = self.client.get("/app/donantes/1").get_data(as_text=True)
-        self.assertNotIn("Nuevo donante", html)
-        self.assertNotIn("Registrar donación", html)
-        self.assertNotIn("Nueva solicitud", self.client.get("/app/solicitudes").get_data(as_text=True))
-        self.assertNotIn("Descartar unidades", self.client.get("/app/inventario").get_data(as_text=True))
-        for pagina in ("/app/donantes", "/app/donantes/1/donaciones", "/app/donantes/1/actualizar",
-                       "/app/solicitudes", "/app/solicitudes/1/cancelar", "/app/inventario/salida"):
-            with self.subTest(pagina=pagina):
-                self.assertEqual(self.client.post(pagina, data={"csrf": self.csrf()}).status_code, 403)
-        self.assertFalse(self.escrituras())
+        self.assertIn("Nuevo donante", html)
+        self.assertIn("Registrar donación", html)
+        self.assertIn("Nueva solicitud", self.client.get("/app/solicitudes").get_data(as_text=True))
+        self.assertIn("Descartar unidades", self.client.get("/app/inventario").get_data(as_text=True))
+        respuesta = self.client.post("/app/inventario/salida", data={
+            "csrf": self.csrf(), "tipo_sanguineo": "O+", "cantidad": "1", "motivo": "Descarte"})
+        self.assertNotEqual(respuesta.status_code, 403)
+        self.assertIn("/inventario/salidas", [c[0] for c in self.escrituras()])
 
     def test_registro_no_cambia_el_minimo(self):
         self.login()

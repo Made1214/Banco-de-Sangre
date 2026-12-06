@@ -2,7 +2,7 @@
 {% from "macros.html" import icono, pildora, gota, chip_tipo, vacio, csrf, iniciales %}
 {% block title %}Donantes{% endblock %}
 {% block content %}
-{# el administrador consulta; registrar y editar es del personal de registro #}
+{# registran y editan el personal de registro y el administrador #}
 {% set edita = puede(user, "editar_donantes") %}
 <header class="cabecera">
   <div>

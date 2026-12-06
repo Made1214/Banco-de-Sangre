@@ -441,8 +441,21 @@ def registrar_donacion(user, token, id):
         "observaciones": request.form.get("observaciones", "").strip() or None,
     }
     donacion = enviar(f"/donantes/{id}/donaciones", "POST", token, json=datos)
-    if donacion:
+    if donacion and donacion["id_movimiento"]:
         flash(f"Donación {donacion['numero_constancia']} registrada. Se sumó 1 unidad al inventario.", "success")
+    elif donacion:
+        # el inventario no respondio: la donacion quedo guardada pero falta sumar la unidad
+        flash(f"Donación {donacion['numero_constancia']} registrada, pero el inventario no respondió. "
+              "Quedó pendiente; use «Sumar al inventario» en el historial más tarde.", "error")
+    return redirect(url_for("donante", id=id))
+
+
+@app.post("/app/donantes/<int:id>/donaciones/<int:id_donacion>/reintentar")
+@login_required
+@requiere_rol("editar_donantes")
+def reintentar_donacion(user, token, id, id_donacion):
+    enviar(f"/donantes/{id}/donaciones/{id_donacion}/reintentar", "POST", token,
+           exito="Se sumó la unidad al inventario.")
     return redirect(url_for("donante", id=id))
 
 

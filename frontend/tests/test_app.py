@@ -20,6 +20,9 @@ DONANTE = {
     "fecha_registro": "2026-12-05T10:00:00-05:00", "fecha_actualizacion": "2026-12-05T10:00:00-05:00",
 }
 
+DONACION_PENDIENTE = {"id_donacion": 3, "id_donante": 1, "fecha_donacion": "2026-12-05",
+                      "numero_constancia": "C-9", "observaciones": None, "id_movimiento": None}
+
 
 class FrontendTests(unittest.TestCase):
     def setUp(self):
@@ -29,6 +32,7 @@ class FrontendTests(unittest.TestCase):
         self.calls = []
         self.roles = ["REGISTRO"]
         self.alertas = []
+        self.donaciones = []
         self.patcher = patch.object(portal, "call_api", side_effect=self.api)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -52,8 +56,13 @@ class FrontendTests(unittest.TestCase):
             return DONANTE
         if path == "/donantes/1":
             return DONANTE
+        if path == "/donantes/1/donaciones" and method == "POST":
+            # el inventario no respondio: la donacion queda sin movimiento
+            return {**DONACION_PENDIENTE, **kwargs["json"]}
         if path == "/donantes/1/donaciones":
-            return []
+            return self.donaciones
+        if path == "/donantes/1/donaciones/3/reintentar":
+            return {**DONACION_PENDIENTE, "id_movimiento": 40}
         if path == "/donantes/999":
             raise portal.APIError("Donante no encontrado", 404)
         if path == "/inventario/movimientos" and kwargs["params"].get("desde") == "2026-12-05":
@@ -135,6 +144,20 @@ class FrontendTests(unittest.TestCase):
             "csrf": self.csrf(), "telefono": "6999-0000", "correo": DONANTE["correo"],
             "direccion": DONANTE["direccion"], "estado": "Activo", "tipo_sanguineo": "O+"})
         self.assertEqual(self.escrituras()[0][3]["json"], {"telefono": "6999-0000"})
+
+    def test_donacion_pendiente_y_reintento(self):
+        self.login()
+        respuesta = self.client.post("/app/donantes/1/donaciones", data={
+            "csrf": self.csrf(), "numero_constancia": "C-9"}, follow_redirects=True)
+        self.assertIn("Quedó pendiente", respuesta.get_data(as_text=True))
+
+        self.donaciones = [DONACION_PENDIENTE]
+        html = self.client.get("/app/donantes/1").get_data(as_text=True)
+        self.assertIn("Sumar al inventario", html)
+
+        respuesta = self.client.post("/app/donantes/1/donaciones/3/reintentar",
+                                     data={"csrf": self.csrf()}, follow_redirects=True)
+        self.assertIn("Se sumó la unidad al inventario", respuesta.get_data(as_text=True))
 
     def test_descargar_csv(self):
         self.login()

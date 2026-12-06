@@ -73,13 +73,26 @@
     {% if donaciones %}
     <div class="tabla-caja">
       <table>
-        <thead><tr><th>Fecha</th><th>Constancia</th><th>Observaciones</th><th>N.º</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Constancia</th><th>Observaciones</th><th>Inventario</th><th>N.º</th></tr></thead>
         <tbody>
           {% for x in donaciones %}
           <tr>
             <td>{{ x.fecha_donacion | fecha }}</td>
             <td class="mono">{{ x.numero_constancia }}</td>
             <td class="{{ 'debil' if not x.observaciones }}">{{ x.observaciones or "Sin observaciones" }}</td>
+            {# sin id_movimiento la unidad todavia no se sumo porque el inventario no respondio #}
+            <td>
+              {% if x.id_movimiento %}
+                {{ pildora("Sumada", "ok") }}
+              {% else %}
+                <div class="en-linea">
+                  {{ pildora("Pendiente") }}
+                  {% if edita %}
+                  <form method="post" action="{{ url_for('reintentar_donacion', id=seleccionado.id_donante, id_donacion=x.id_donacion) }}">{{ csrf() }}<button class="boton secundario chico" type="submit">{{ icono("refrescar") }} Sumar al inventario</button></form>
+                  {% endif %}
+                </div>
+              {% endif %}
+            </td>
             <td class="debil">#{{ x.id_donacion }}</td>
           </tr>
           {% endfor %}
@@ -168,7 +181,7 @@
         {% if d.estado != "Activo" %}
           <p class="nota aviso">Este donante está inactivo. Actívelo en "Actualizar datos" para poder registrar su donación.</p>
         {% else %}
-          <p class="nota">La donación suma una unidad al inventario. Entre una donación y otra deben pasar al menos 90 días.</p>
+          <p class="nota">La donación suma una unidad al inventario; si el inventario no responde, queda pendiente y se suma después. Entre una donación y otra deben pasar al menos 90 días.</p>
         {% endif %}
         <div class="botones"><button class="boton" type="submit" {{ 'disabled' if d.estado != "Activo" }}>{{ icono("gota") }} Registrar donación</button></div>
       </form>

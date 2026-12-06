@@ -83,4 +83,5 @@ class Donacion(BaseModel):
     fecha_donacion: date
     numero_constancia: str
     observaciones: str | None
+    # vacio mientras la unidad no se haya sumado al inventario
     id_movimiento: int | None

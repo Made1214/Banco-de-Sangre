@@ -14,6 +14,8 @@ solicitudes = Table(
     Column("solicitante", String(120), nullable=False),
     Column("estado", String(12), nullable=False),
     Column("motivo_rechazo", String(200)),
+    # por que sigue Pendiente (faltan unidades o el inventario no respondio)
+    Column("observacion", String(200)),
     Column("fecha_solicitud", DateTime(timezone=True)),
     Column("fecha_resolucion", DateTime(timezone=True)),
 )

@@ -1,23 +1,32 @@
-# Rutas /solicitudes. El flujo es: se guarda como Pendiente, evaluar_solicitud()
-# consulta el inventario y reparte las unidades, y al final aprobar() o rechazar().
+# Rutas /solicitudes. El hospital registra la solicitud y queda Pendiente.
+# Quien maneja el inventario la aprueba o la rechaza a mano:
+#   - aprobar: se consulta el inventario y se reparten las unidades. Si no alcanzan
+#     o el inventario no responde, sigue Pendiente (en espera) con una observacion.
+#   - rechazar: el banco decide no atenderla, con un motivo.
+# El hospital puede cancelarla mientras siga Pendiente (ya no la necesita).
 
 from datetime import date, timedelta
 from typing import Annotated
 
 from asyncpg.exceptions import LockNotAvailableError
 from fastapi import APIRouter, HTTPException, Path, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 
 from app.clientes import inventario
 from app.database import database
 from app.models.solicitud import compatibilidad, detalles_solicitud, solicitudes
-from app.reglas import asignar_unidades
+from app.reglas import apartar_para_urgentes, asignar_unidades
 from app.security.jwt import requiere_roles
-from app.schemas.solicitud import EstadoSolicitud, Prioridad, Solicitud, SolicitudCreate
+from app.schemas.solicitud import (EstadoSolicitud, Prioridad, Rechazo, Solicitud,
+                                   SolicitudCreate)
 
-# las rutas de solicitudes son del personal solicitante; el administrador entra a todo
+# todos los que trabajan con solicitudes las pueden ver; el hospital (SOLICITANTE)
+# las registra y cancela, y el personal del inventario (REGISTRO) las aprueba o rechaza.
+# el administrador entra a todo
 router = APIRouter(prefix="/solicitudes", tags=["solicitudes"],
-                   dependencies=[requiere_roles("SOLICITANTE", "ADMIN")])
+                   dependencies=[requiere_roles("SOLICITANTE", "REGISTRO", "ADMIN")])
+HOSPITAL = [requiere_roles("SOLICITANTE", "ADMIN")]
+INVENTARIO = [requiere_roles("REGISTRO", "ADMIN")]
 IdSolicitud = Annotated[int, Path(gt=0, description="ID positivo de la solicitud")]
 
 # si el inventario responde 409 se evalua una vez mas (CU-08, 6a)
@@ -46,11 +55,12 @@ async def tipos_compatibles(tipo_receptor: str) -> list[str]:
     return [fila["tipo_donante"] for fila in filas]
 
 
-async def rechazar(id: int, motivo: str) -> None:
+# sigue Pendiente, pero se guarda por que no se pudo aprobar
+async def dejar_en_espera(id: int, observacion: str) -> None:
     await database.execute(
         solicitudes.update()
         .where(solicitudes.c.id_solicitud == id)
-        .values(estado="Rechazada", motivo_rechazo=motivo, fecha_resolucion=func.now())
+        .values(observacion=observacion)
     )
 
 
@@ -68,20 +78,47 @@ async def aprobar(id: int, salidas: list[dict]) -> None:
         await database.execute(
             solicitudes.update()
             .where(solicitudes.c.id_solicitud == id)
-            .values(estado="Aprobada", motivo_rechazo=None, fecha_resolucion=func.now())
+            .values(estado="Aprobada", observacion=None, fecha_resolucion=func.now())
         )
 
 
-# RF-15 y RF-16. si el inventario no responde en algun paso, la solicitud se queda Pendiente
+# RN-13: urgentes pendientes que van antes que esta solicitud, en orden de llegada.
+# una Normal va despues de todas las urgentes; una Urgente, despues de las urgentes mas antiguas
+async def urgentes_anteriores(solicitud) -> list[tuple[int, list[str]]]:
+    query = solicitudes.select().where(
+        solicitudes.c.estado == "Pendiente",
+        solicitudes.c.prioridad == "Urgente",
+        solicitudes.c.id_solicitud != solicitud["id_solicitud"],
+    )
+    if solicitud["prioridad"] == "Urgente":
+        query = query.where(tuple_(solicitudes.c.fecha_solicitud, solicitudes.c.id_solicitud)
+                            < tuple_(solicitud["fecha_solicitud"], solicitud["id_solicitud"]))
+    filas = await database.fetch_all(
+        query.order_by(solicitudes.c.fecha_solicitud, solicitudes.c.id_solicitud)
+    )
+    return [(f["cantidad_unidades"], await tipos_compatibles(f["tipo_sanguineo_receptor"])) for f in filas]
+
+
+def unidades(n: int) -> str:
+    return f"{n} {'unidad' if n == 1 else 'unidades'}"
+
+
+INVENTARIO_CAIDO = "El inventario no respondió; la solicitud sigue pendiente. Intente aprobarla de nuevo."
+
+
+# RF-15 y RF-16. se aprueba solo si alcanzan las unidades; si no, sigue Pendiente
 async def evaluar_solicitud(solicitud) -> None:
     id = solicitud["id_solicitud"]
     cantidad = solicitud["cantidad_unidades"]
     compatibles = await tipos_compatibles(solicitud["tipo_sanguineo_receptor"])
+    # RN-13: solo se usa la sangre que no necesiten las urgentes que van antes
+    urgentes = await urgentes_anteriores(solicitud)
 
     try:
         # si el inventario ya registro la salida (por ejemplo, se perdio la respuesta) se aprueba con esa
         previas = await inventario.salidas_registradas(id)
     except inventario.InventarioNoDisponible:
+        await dejar_en_espera(id, INVENTARIO_CAIDO)
         return
     if previas:
         await aprobar(id, previas)
@@ -91,21 +128,27 @@ async def evaluar_solicitud(solicitud) -> None:
         try:
             existencias = await inventario.obtener_existencias()
         except inventario.InventarioNoDisponible:
+            await dejar_en_espera(id, INVENTARIO_CAIDO)
             return
 
-        asignacion = asignar_unidades(cantidad, compatibles, existencias)
-        # RN-10: si no alcanza se rechaza completa
+        libres = apartar_para_urgentes(existencias, urgentes)
+        asignacion = asignar_unidades(cantidad, compatibles, libres)
+        # RN-10: no hay aprobaciones parciales; queda en espera de que haya sangre
         if asignacion is None:
             total = sum(existencias.get(tipo, 0) for tipo in compatibles)
-            await rechazar(id, f"Existencias insuficientes: se necesitan {cantidad} "
-                               f"{'unidad' if cantidad == 1 else 'unidades'} "
-                               f"compatibles con {solicitud['tipo_sanguineo_receptor']} "
-                               f"y hay {total} {'disponible' if total == 1 else 'disponibles'}.")
+            disponibles = sum(libres.get(tipo, 0) for tipo in compatibles)
+            apartadas = total - disponibles
+            await dejar_en_espera(
+                id, f"En espera de existencias: se necesitan {unidades(cantidad)} compatibles con "
+                    f"{solicitud['tipo_sanguineo_receptor']}, hay {total}"
+                    + (f" ({apartadas} apartadas para urgentes anteriores)" if apartadas else "")
+                    + f" y faltan {unidades(cantidad - disponibles)}.")
             return
 
         try:
             salidas = await inventario.registrar_salida(id, asignacion)
         except inventario.InventarioNoDisponible:
+            await dejar_en_espera(id, INVENTARIO_CAIDO)
             return
         except inventario.ExistenciasInsuficientes:
             continue  # alguien saco unidades antes, se vuelve a evaluar
@@ -113,7 +156,7 @@ async def evaluar_solicitud(solicitud) -> None:
         await aprobar(id, salidas)
         return
 
-    await rechazar(id, "Las existencias cambiaron durante la evaluación y ya no alcanzan.")
+    await dejar_en_espera(id, "Las existencias cambiaron mientras se aprobaba. Intente de nuevo.")
 
 
 @router.post(
@@ -121,21 +164,20 @@ async def evaluar_solicitud(solicitud) -> None:
     response_model=Solicitud,
     status_code=201,
     summary="Registrar solicitud de sangre (Personal solicitante y administrador)",
-    description="CU-08, RF-13 a RF-16.",
+    description="CU-08, RF-13. Queda Pendiente hasta que el personal del inventario la apruebe o la rechace.",
+    dependencies=HOSPITAL,
 )
 async def registrar_solicitud(datos: SolicitudCreate):
     solicitud = await database.fetch_one(
         solicitudes.insert().values(**datos.model_dump()).returning(*solicitudes.c)
     )
-    # se guarda como Pendiente y enseguida se evalua
-    await evaluar_pendiente(solicitud["id_solicitud"])
     return await obtener_solicitud(solicitud["id_solicitud"])
 
 
 @router.get(
     "",
     response_model=list[Solicitud],
-    summary="Listar solicitudes (Personal solicitante y administrador)",
+    summary="Listar solicitudes (Personal solicitante, de registro y administrador)",
     description="CU-09, RF-17.",
 )
 async def listar_solicitudes(
@@ -187,7 +229,7 @@ async def listar_solicitudes(
 @router.get(
     "/{id}",
     response_model=Solicitud,
-    summary="Consultar una solicitud (Personal solicitante y administrador)",
+    summary="Consultar una solicitud (Personal solicitante, de registro y administrador)",
     description="CU-09, RF-17.",
 )
 async def consultar_solicitud(id: IdSolicitud):
@@ -215,25 +257,70 @@ async def bloquear_pendiente(id: int):
         raise HTTPException(
             status_code=400,
             detail=f"La solicitud está {solicitud['estado']}: solo las pendientes "
-                   f"se pueden reevaluar o cancelar.",
+                   f"se pueden aprobar, rechazar o cancelar.",
         )
     return solicitud
 
 
-async def evaluar_pendiente(id: int) -> None:
-    async with database.transaction():
-        solicitud = await bloquear_pendiente(id)
-        await evaluar_solicitud(solicitud)
+# antes de rechazar o cancelar se pregunta al inventario si ya registro la salida de esta
+# solicitud (por ejemplo, al aprobar se perdio su respuesta). Si la registro, la solicitud
+# queda Aprobada con esas unidades, para que no queden unidades descontadas sin una
+# solicitud que las explique. Devuelve True si quedo Aprobada
+async def aprobar_si_ya_tiene_salida(id: int) -> bool:
+    try:
+        previas = await inventario.salidas_registradas(id)
+    except inventario.InventarioNoDisponible:
+        raise HTTPException(
+            status_code=503,
+            detail="No se pudo confirmar con el inventario si ya se descontaron unidades "
+                   "para esta solicitud. Sigue pendiente; intente más tarde.",
+        )
+    if previas:
+        await aprobar(id, previas)
+    return bool(previas)
+
+
+YA_APROBADA = ("No se cambió: el inventario ya había descontado las unidades de esta "
+               "solicitud, así que quedó Aprobada.")
 
 
 @router.post(
-    "/{id}/reevaluar",
+    "/{id}/aprobar",
     response_model=Solicitud,
-    summary="Reevaluar solicitud pendiente (Personal solicitante y administrador)",
-    description="CU-09, RF-18.",
+    summary="Aprobar solicitud pendiente (Personal de registro y administrador)",
+    description="CU-09, RF-15, RF-16 y RF-18. Si hay unidades compatibles se descuentan del "
+                "inventario y queda Aprobada. Si faltan unidades o el inventario no responde "
+                "sigue Pendiente y en «observacion» se indica por qué.",
+    dependencies=INVENTARIO,
 )
-async def reevaluar_solicitud(id: IdSolicitud):
-    await evaluar_pendiente(id)
+async def aprobar_solicitud(id: IdSolicitud):
+    async with database.transaction():
+        solicitud = await bloquear_pendiente(id)
+        await evaluar_solicitud(solicitud)
+    return await obtener_solicitud(id)
+
+
+@router.post(
+    "/{id}/rechazar",
+    response_model=Solicitud,
+    summary="Rechazar solicitud pendiente (Personal de registro y administrador)",
+    description="CU-09, RF-18. El banco decide no atenderla; el motivo es obligatorio. "
+                "Si el inventario ya había descontado sus unidades, queda Aprobada (409).",
+    dependencies=INVENTARIO,
+)
+async def rechazar_solicitud(id: IdSolicitud, datos: Rechazo):
+    async with database.transaction():
+        await bloquear_pendiente(id)
+        ya_aprobada = await aprobar_si_ya_tiene_salida(id)
+        if not ya_aprobada:
+            await database.execute(
+                solicitudes.update()
+                .where(solicitudes.c.id_solicitud == id)
+                .values(estado="Rechazada", motivo_rechazo=datos.motivo, observacion=None,
+                        fecha_resolucion=func.now())
+            )
+    if ya_aprobada:
+        raise HTTPException(status_code=409, detail=YA_APROBADA)
     return await obtener_solicitud(id)
 
 
@@ -241,33 +328,20 @@ async def reevaluar_solicitud(id: IdSolicitud):
     "/{id}/cancelar",
     response_model=Solicitud,
     summary="Cancelar solicitud pendiente (Personal solicitante y administrador)",
-    description="CU-09, RF-18.",
+    description="CU-09, RF-18. El hospital la retira porque ya no la necesita. "
+                "Si el inventario ya había descontado sus unidades, queda Aprobada (409).",
+    dependencies=HOSPITAL,
 )
 async def cancelar_solicitud(id: IdSolicitud):
     async with database.transaction():
         await bloquear_pendiente(id)
-        # si el inventario ya desconto las unidades (se perdio su respuesta), cancelar
-        # dejaria esas unidades fuera del inventario sin una solicitud que las explique
-        try:
-            previas = await inventario.salidas_registradas(id)
-        except inventario.InventarioNoDisponible:
-            raise HTTPException(
-                status_code=503,
-                detail="No se pudo confirmar con el inventario si ya se descontaron unidades "
-                       "para esta solicitud. Sigue pendiente; intente cancelarla más tarde.",
-            )
-        if previas:
-            await aprobar(id, previas)
-        else:
+        ya_aprobada = await aprobar_si_ya_tiene_salida(id)
+        if not ya_aprobada:
             await database.execute(
                 solicitudes.update()
                 .where(solicitudes.c.id_solicitud == id)
-                .values(estado="Cancelada", fecha_resolucion=func.now())
+                .values(estado="Cancelada", observacion=None, fecha_resolucion=func.now())
             )
-    if previas:
-        raise HTTPException(
-            status_code=409,
-            detail="No se canceló: el inventario ya había descontado las unidades de esta "
-                   "solicitud, así que quedó Aprobada.",
-        )
+    if ya_aprobada:
+        raise HTTPException(status_code=409, detail=YA_APROBADA)
     return await obtener_solicitud(id)

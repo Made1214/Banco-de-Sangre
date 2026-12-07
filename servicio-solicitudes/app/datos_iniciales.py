@@ -39,3 +39,9 @@ async def cargar_compatibilidad() -> None:
     query = insert(compatibilidad).values(filas_de_compatibilidad()).on_conflict_do_nothing()
     await database.execute(query)
     logger.info("Tabla de compatibilidad cargada (27 combinaciones)")
+
+
+# las bases creadas antes de que existiera la columna «observacion» la reciben al arrancar,
+# asi no hace falta borrar los datos con «docker compose down -v»
+async def actualizar_tablas() -> None:
+    await database.execute("ALTER TABLE solicitud ADD COLUMN IF NOT EXISTS observacion VARCHAR(200)")

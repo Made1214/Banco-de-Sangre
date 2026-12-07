@@ -9,6 +9,11 @@ TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
 FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
 Prioridad = Literal["Normal", "Urgente"]
+# Pendiente: falta que el inventario la apruebe, o esta en espera (faltan unidades o
+#            el inventario no respondio; el motivo va en «observacion»)
+# Aprobada:  se asignaron las unidades y se descontaron del inventario
+# Rechazada: el banco decidio no atenderla (motivo_rechazo)
+# Cancelada: el hospital la retiro porque ya no la necesita
 EstadoSolicitud = Literal["Pendiente", "Aprobada", "Rechazada", "Cancelada"]
 
 Texto120 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=120)]
@@ -21,6 +26,11 @@ class SolicitudCreate(BaseModel):
     cantidad_unidades: int = Field(ge=1, le=100)
     prioridad: Prioridad = "Normal"
     solicitante: Texto120
+
+
+# RF-18: al rechazar hay que decir por que
+class Rechazo(BaseModel):
+    motivo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=200)]
 
 
 class DetalleAsignado(BaseModel):
@@ -40,6 +50,7 @@ class Solicitud(BaseModel):
     solicitante: str
     estado: str
     motivo_rechazo: str | None
+    observacion: str | None = None
     fecha_solicitud: FechaHora
     fecha_resolucion: FechaHora | None
     detalles: list[DetalleAsignado] = []

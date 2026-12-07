@@ -24,6 +24,14 @@ DONACION_PENDIENTE = {"id_donacion": 3, "id_donante": 1, "fecha_donacion": "2026
                       "numero_constancia": "C-9", "observaciones": None, "id_movimiento": None}
 
 
+SOLICITUD_PENDIENTE = {
+    "id_solicitud": 1, "nombre_receptor": "Luis Pérez", "tipo_sanguineo_receptor": "A+",
+    "cantidad_unidades": 2, "prioridad": "Urgente", "solicitante": "Hospital", "estado": "Pendiente",
+    "motivo_rechazo": None, "observacion": None, "fecha_solicitud": "2026-12-05T10:00:00-05:00",
+    "fecha_resolucion": None, "detalles": [],
+}
+
+
 class FrontendTests(unittest.TestCase):
     def setUp(self):
         portal.app.config["TESTING"] = True
@@ -83,6 +91,12 @@ class FrontendTests(unittest.TestCase):
                      "fecha_actualizacion": "2026-12-05T10:00:00-05:00"} for t in portal.TIPOS]
         if path == "/solicitudes" and method == "GET":
             return self.solicitudes
+        if path == "/solicitudes/1":
+            return SOLICITUD_PENDIENTE
+        if path == "/solicitudes/1/aprobar":
+            return {**SOLICITUD_PENDIENTE, "observacion": "En espera de existencias: faltan 1 unidad."}
+        if path == "/solicitudes/1/rechazar":
+            return {**SOLICITUD_PENDIENTE, "estado": "Rechazada", "motivo_rechazo": kwargs["json"]["motivo"]}
         if path in ("/alertas", "/solicitudes", "/inventario/movimientos"):
             return []
         if path.endswith("/nivel-minimo") and method == "PUT":
@@ -128,7 +142,8 @@ class FrontendTests(unittest.TestCase):
         self.assertIn('href="/app/donantes"', html)
         self.assertNotIn('href="/app/alertas"', html)
         self.assertEqual(self.client.get("/app/alertas").status_code, 403)
-        self.assertEqual(self.client.get("/app/solicitudes").status_code, 403)
+        # registro ve las solicitudes para aprobarlas, pero no las registra
+        self.assertNotIn("Nueva solicitud", self.client.get("/app/solicitudes").get_data(as_text=True))
 
     def test_crear_donante_y_redirigir(self):
         self.login()
@@ -204,7 +219,7 @@ class FrontendTests(unittest.TestCase):
         self.assertNotIn("El servicio de inventario no responde", html)
 
     def test_cada_rol_entra_a_sus_paginas(self):
-        for roles, paginas in [(["REGISTRO"], ["/app/inicio", "/app/donantes", "/app/donantes/1", "/app/inventario", "/app/acerca"]),
+        for roles, paginas in [(["REGISTRO"], ["/app/inicio", "/app/donantes", "/app/donantes/1", "/app/inventario", "/app/solicitudes", "/app/acerca"]),
                                (["ADMIN"], ["/app/inicio", "/app/donantes", "/app/inventario", "/app/solicitudes",
                                             "/app/alertas", "/app/acerca"]),
                                (["SOLICITANTE"], ["/app/inicio", "/app/solicitudes"])]:
@@ -253,6 +268,24 @@ class FrontendTests(unittest.TestCase):
         # el nombre repetido sale una sola vez, con el solicitante de la solicitud mas reciente
         self.assertEqual(html.count('data-tipo="A+"'), 1)
         self.assertIn('data-solicitante="Hospital del Niño"', html)
+
+    def test_registro_aprueba_o_rechaza_y_el_solicitante_cancela(self):
+        self.login()
+        html = self.client.get("/app/solicitudes/1").get_data(as_text=True)
+        self.assertIn("Aprobar y asignar unidades", html)
+        self.assertNotIn("Cancelar solicitud", html)
+        respuesta = self.client.post("/app/solicitudes/1/aprobar", data={"csrf": self.csrf()}, follow_redirects=True)
+        self.assertIn("faltan 1 unidad", respuesta.get_data(as_text=True))
+        self.client.post("/app/solicitudes/1/rechazar", data={"csrf": self.csrf(), "motivo": "Sin personal"})
+        self.assertIn(("/solicitudes/1/rechazar", "POST"), [(c[0], c[1]) for c in self.escrituras()])
+        self.assertEqual(self.client.post("/app/solicitudes/1/cancelar", data={"csrf": self.csrf()}).status_code, 403)
+
+        self.roles = ["SOLICITANTE"]
+        self.login()
+        html = self.client.get("/app/solicitudes/1").get_data(as_text=True)
+        self.assertIn("Cancelar solicitud", html)
+        self.assertNotIn("Aprobar y asignar unidades", html)
+        self.assertEqual(self.client.post("/app/solicitudes/1/aprobar", data={"csrf": self.csrf()}).status_code, 403)
 
     def test_registro_no_cambia_el_minimo(self):
         self.login()

@@ -2,13 +2,14 @@
 {% from "macros.html" import icono, pildora, gota, chip_tipo, vacio, csrf %}
 {% block title %}Solicitudes{% endblock %}
 {% block content %}
-{# registran, reintentan y cancelan el personal solicitante y el administrador #}
+{# el hospital (solicitante) registra y cancela; registro aprueba o rechaza; el administrador todo #}
 {% set edita = puede(user, "editar_solicitudes") %}
+{% set resuelve = puede(user, "resolver_solicitudes") %}
 <header class="cabecera">
   <div>
     <span class="cabecera-sobre">Hospitales</span>
     <h1>Solicitudes de sangre</h1>
-    <p>Cada solicitud se revisa al momento: si hay sangre compatible se aprueba y las unidades se descuentan del inventario.</p>
+    <p>Las solicitudes quedan pendientes hasta que el banco las aprueba (las unidades se descuentan del inventario) o las rechaza. Las urgentes tienen prioridad.</p>
   </div>
   {% if edita %}
   <div class="acciones">
@@ -99,7 +100,7 @@
           </label>
           <label>Solicitante <input name="solicitante" value="{{ nueva.solicitante }}" minlength="3" maxlength="120" placeholder="Hospital o médico" required></label>
         </div>
-        <p class="nota">Se asignan unidades compatibles con el paciente, primero las de su mismo tipo de sangre.</p>
+        <p class="nota">La solicitud queda pendiente. Al aprobarla el banco asigna unidades compatibles, primero las del mismo tipo de sangre.</p>
         <div class="botones">
           <a href="{{ url_for('solicitudes', **filtros) }}" class="boton secundario">Cancelar</a>
           <button class="boton" type="submit">Registrar solicitud</button>
@@ -133,17 +134,29 @@
           </ul>
         </div>
       {% elif s.estado == "Rechazada" %}
-        <div class="recuadro critico"><b>Motivo del rechazo:</b> {{ s.motivo_rechazo or "Sin unidades compatibles suficientes." }}</div>
+        <div class="recuadro critico"><b>Motivo del rechazo:</b> {{ s.motivo_rechazo or "—" }}</div>
       {% elif s.estado == "Pendiente" %}
-        <div class="recuadro aviso">No se pudo revisar el inventario cuando llegó.{% if edita %} Puede intentarlo de nuevo o cancelarla.{% else %} El personal solicitante puede intentarlo de nuevo o cancelarla.{% endif %}</div>
-        {% if edita %}
-        <div class="botones">
-          <form method="post" action="{{ url_for('cancelar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton secundario" type="submit">Cancelar solicitud</button></form>
-          <form method="post" action="{{ url_for('reevaluar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton" type="submit">{{ icono("refrescar") }} Intentar de nuevo</button></form>
+        <div class="recuadro aviso">
+          {% if s.observacion %}{{ s.observacion }}{% else %}Esperando que el banco de sangre la apruebe.{% endif %}
+          {% if s.prioridad == "Urgente" %} Es urgente: se atiende antes que las normales y en orden de llegada entre las urgentes.{% endif %}
         </div>
+        {% if resuelve %}
+        <form method="post" action="{{ url_for('aprobar_solicitud', id=s.id_solicitud) }}" class="botones">
+          {{ csrf() }}<button class="boton" type="submit">{{ icono("check") }} Aprobar y asignar unidades</button>
+        </form>
+        <form method="post" action="{{ url_for('rechazar_solicitud', id=s.id_solicitud) }}" class="formulario">
+          {{ csrf() }}
+          <label>Motivo del rechazo <input name="motivo" minlength="3" maxlength="200" required placeholder="Por qué no se atenderá"></label>
+          <div class="botones"><button class="boton secundario" type="submit">Rechazar</button></div>
+        </form>
+        {% endif %}
+        {% if edita %}
+        <form method="post" action="{{ url_for('cancelar_solicitud', id=s.id_solicitud) }}" class="botones">
+          {{ csrf() }}<button class="boton secundario" type="submit">Cancelar solicitud (ya no se necesita)</button>
+        </form>
         {% endif %}
       {% else %}
-        <div class="recuadro neutro">La solicitud fue cancelada.</div>
+        <div class="recuadro neutro">El solicitante la canceló porque ya no la necesitaba.</div>
       {% endif %}
     </section>
 

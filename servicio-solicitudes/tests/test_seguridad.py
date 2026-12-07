@@ -19,3 +19,14 @@ def test_administrador_tambien_registra(cliente):
     assert cliente.get("/solicitudes", headers=admin).status_code == 200
     # 422 porque faltan datos: paso el control de permisos
     assert cliente.post("/solicitudes", json={}, headers=admin).status_code == 422
+
+
+def test_registro_ve_y_resuelve_pero_no_cancela(cliente):
+    registro = encabezado("REGISTRO")
+    assert cliente.get("/solicitudes", headers=registro).status_code == 200
+    assert cliente.patch("/solicitudes/1/cancelar", headers=registro).status_code == 403
+
+
+def test_solicitante_no_aprueba_ni_rechaza(cliente):
+    assert cliente.post("/solicitudes/1/aprobar").status_code == 403
+    assert cliente.post("/solicitudes/1/rechazar", json={"motivo": "No hay"}).status_code == 403

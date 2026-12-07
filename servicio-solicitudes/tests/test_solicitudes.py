@@ -131,7 +131,7 @@ def test_normal_no_usa_la_sangre_de_una_urgente(cliente, inv):
 
     datos = aprobar(cliente, normal).json()
     assert datos["estado"] == "Pendiente"
-    assert "2 apartadas para solicitudes urgentes" in datos["observacion"]
+    assert "2 apartadas para urgentes anteriores" in datos["observacion"]
     assert "faltan 1 unidad" in datos["observacion"]
 
     assert aprobar(cliente, urgente).json()["estado"] == "Aprobada"
@@ -144,6 +144,29 @@ def test_urgente_no_espera_a_las_normales(cliente, inv):
     nueva_solicitud(cliente, "O-", 2)
     urgente = nueva_solicitud(cliente, "O-", 2, prioridad="Urgente").json()["id_solicitud"]
     assert aprobar(cliente, urgente).json()["estado"] == "Aprobada"
+
+
+def test_urgentes_se_atienden_por_fecha(cliente, inv):
+    inv.existencias["O-"] = 3
+    primera = nueva_solicitud(cliente, "O-", 2, prioridad="Urgente").json()["id_solicitud"]
+    segunda = nueva_solicitud(cliente, "O-", 2, prioridad="Urgente").json()["id_solicitud"]
+
+    datos = aprobar(cliente, segunda).json()
+    assert datos["estado"] == "Pendiente"
+    assert "2 apartadas para urgentes anteriores" in datos["observacion"]
+
+    # la mas antigua no espera a la nueva
+    assert aprobar(cliente, primera).json()["estado"] == "Aprobada"
+
+
+def test_si_no_alcanza_queda_pendiente_sin_descontar(cliente, inv):
+    inv.existencias["A+"] = 3
+    id = nueva_solicitud(cliente, "A+", 5, prioridad="Urgente").json()["id_solicitud"]
+    datos = aprobar(cliente, id).json()
+    assert datos["estado"] == "Pendiente"
+    assert "hay 3 y faltan 2 unidades" in datos["observacion"]
+    assert inv.existencias["A+"] == 3
+    assert inv.salidas == []
 
 
 def test_rechazar_con_motivo(cliente, inv):

@@ -38,8 +38,11 @@ usa un token propio con el rol SISTEMA.
 | Rechazada | El banco decidió no atenderla (`motivo_rechazo` es obligatorio)               | Registro o administrador |
 | Cancelada | El hospital la retiró porque ya no la necesita                                | Solicitante o administrador |
 
-Al aprobar, una solicitud Normal no puede usar la sangre que necesitan las Urgentes que
-siguen pendientes: esas unidades quedan apartadas y la Normal sigue en espera.
+Al aprobar se respeta el orden de atención: primero las Urgentes por fecha de llegada y
+después las Normales. Una solicitud no puede usar la sangre que necesitan las Urgentes
+pendientes que van antes que ella: esas unidades quedan apartadas y sigue en espera.
+No hay aprobaciones parciales: si hay 3 unidades y se piden 5, sigue Pendiente y no se
+descuenta nada.
 Solo las pendientes se pueden aprobar, rechazar o cancelar.
 
 ## Requisitos

@@ -138,7 +138,7 @@
       {% elif s.estado == "Pendiente" %}
         <div class="recuadro aviso">
           {% if s.observacion %}{{ s.observacion }}{% else %}Esperando que el banco de sangre la apruebe.{% endif %}
-          {% if s.prioridad == "Urgente" %} Es urgente: se atiende antes que las normales.{% endif %}
+          {% if s.prioridad == "Urgente" %} Es urgente: se atiende antes que las normales y en orden de llegada entre las urgentes.{% endif %}
         </div>
         {% if resuelve %}
         <form method="post" action="{{ url_for('aprobar_solicitud', id=s.id_solicitud) }}" class="botones">

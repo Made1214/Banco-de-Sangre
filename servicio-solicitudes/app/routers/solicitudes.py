@@ -10,7 +10,7 @@ from typing import Annotated
 
 from asyncpg.exceptions import LockNotAvailableError
 from fastapi import APIRouter, HTTPException, Path, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 
 from app.clientes import inventario
 from app.database import database
@@ -82,13 +82,19 @@ async def aprobar(id: int, salidas: list[dict]) -> None:
         )
 
 
-# urgentes que siguen pendientes (menos la que se esta aprobando), en orden de llegada
-async def urgentes_pendientes(id: int) -> list[tuple[int, list[str]]]:
+# RN-13: urgentes pendientes que van antes que esta solicitud, en orden de llegada.
+# una Normal va despues de todas las urgentes; una Urgente, despues de las urgentes mas antiguas
+async def urgentes_anteriores(solicitud) -> list[tuple[int, list[str]]]:
+    query = solicitudes.select().where(
+        solicitudes.c.estado == "Pendiente",
+        solicitudes.c.prioridad == "Urgente",
+        solicitudes.c.id_solicitud != solicitud["id_solicitud"],
+    )
+    if solicitud["prioridad"] == "Urgente":
+        query = query.where(tuple_(solicitudes.c.fecha_solicitud, solicitudes.c.id_solicitud)
+                            < tuple_(solicitud["fecha_solicitud"], solicitud["id_solicitud"]))
     filas = await database.fetch_all(
-        solicitudes.select()
-        .where(solicitudes.c.estado == "Pendiente", solicitudes.c.prioridad == "Urgente",
-               solicitudes.c.id_solicitud != id)
-        .order_by(solicitudes.c.fecha_solicitud, solicitudes.c.id_solicitud)
+        query.order_by(solicitudes.c.fecha_solicitud, solicitudes.c.id_solicitud)
     )
     return [(f["cantidad_unidades"], await tipos_compatibles(f["tipo_sanguineo_receptor"])) for f in filas]
 
@@ -105,8 +111,8 @@ async def evaluar_solicitud(solicitud) -> None:
     id = solicitud["id_solicitud"]
     cantidad = solicitud["cantidad_unidades"]
     compatibles = await tipos_compatibles(solicitud["tipo_sanguineo_receptor"])
-    # RN-13: las urgentes van primero; una Normal solo usa lo que no necesiten ellas
-    urgentes = await urgentes_pendientes(id) if solicitud["prioridad"] == "Normal" else []
+    # RN-13: solo se usa la sangre que no necesiten las urgentes que van antes
+    urgentes = await urgentes_anteriores(solicitud)
 
     try:
         # si el inventario ya registro la salida (por ejemplo, se perdio la respuesta) se aprueba con esa
@@ -135,7 +141,7 @@ async def evaluar_solicitud(solicitud) -> None:
             await dejar_en_espera(
                 id, f"En espera de existencias: se necesitan {unidades(cantidad)} compatibles con "
                     f"{solicitud['tipo_sanguineo_receptor']}, hay {total}"
-                    + (f" ({apartadas} apartadas para solicitudes urgentes)" if apartadas else "")
+                    + (f" ({apartadas} apartadas para urgentes anteriores)" if apartadas else "")
                     + f" y faltan {unidades(cantidad - disponibles)}.")
             return
 

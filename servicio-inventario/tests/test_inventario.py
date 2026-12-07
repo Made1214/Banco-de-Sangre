@@ -1,0 +1,144 @@
+"""Pruebas del servicio de inventario (RNF-11)."""
+
+from datetime import date, timedelta
+
+from app.avisos import reenviar_avisos_pendientes
+from app.clientes import alertas
+from app.database import database
+
+
+def existencias_por_tipo(cliente):
+    """Devuelve {tipo: cantidad_disponible} para revisar fácilmente."""
+    return {e["tipo_sanguineo"]: e["cantidad_disponible"] for e in cliente.get("/inventario").json()}
+
+
+def entrada(cliente, tipo, cantidad=1):
+    return cliente.post("/inventario/entradas",
+                        json={"tipo_sanguineo": tipo, "cantidad": cantidad, "referencia_origen": 1})
+
+
+# ---------- Existencias (CU-05) ----------
+
+def test_ocho_tipos_con_minimo_10(cliente):
+    datos = cliente.get("/inventario").json()
+    assert len(datos) == 8                                   # RF-07
+    assert all(e["nivel_minimo"] == 10 for e in datos)       # RN-15
+
+
+# ---------- Entradas (RF-08) ----------
+
+def test_entrada_suma_y_avisa(cliente, avisos_enviados):
+    respuesta = entrada(cliente, "O+")
+    assert respuesta.status_code == 201
+    movimiento = respuesta.json()
+    assert movimiento["id_movimiento"] > 0
+    assert movimiento["tipo_movimiento"] == "Entrada"
+    assert movimiento["motivo"] == "Donacion"
+    assert movimiento["cantidad_resultante"] == 1
+    assert existencias_por_tipo(cliente)["O+"] == 1
+    assert avisos_enviados == [("O+", 1, 10)]                # CU-10
+
+
+def test_entrada_tipo_invalido(cliente):
+    respuesta = entrada(cliente, "C+")
+    assert respuesta.status_code == 422
+    assert respuesta.json()["errores"][0]["campo"] == "tipo_sanguineo"
+
+
+# ---------- Salidas (RF-09) ----------
+
+def test_salida_varios_tipos(cliente):
+    entrada(cliente, "A+", 5)
+    entrada(cliente, "O-", 3)
+    respuesta = cliente.post("/inventario/salidas", json={
+        "motivo": "Solicitud",
+        "referencia_origen": 7,
+        "detalles": [{"tipo_sanguineo": "A+", "cantidad": 2},
+                     {"tipo_sanguineo": "O-", "cantidad": 3}],
+    })
+    assert respuesta.status_code == 201
+    assert [m["cantidad_resultante"] for m in respuesta.json()] == [3, 0]
+    assert existencias_por_tipo(cliente)["A+"] == 3
+
+
+def test_salida_insuficiente_no_guarda_nada(cliente):
+    entrada(cliente, "A+", 5)
+    entrada(cliente, "O-", 1)
+    respuesta = cliente.post("/inventario/salidas", json={
+        "motivo": "Descarte",
+        "detalles": [{"tipo_sanguineo": "A+", "cantidad": 2},     # este sí alcanza...
+                     {"tipo_sanguineo": "O-", "cantidad": 4}],    # ...este no
+    })
+    assert respuesta.status_code == 409                           # RN-14
+    assert "disponibles 1" in respuesta.json()["detail"]
+    # Todo o nada: el A+ tampoco se descontó (ROLLBACK)
+    assert existencias_por_tipo(cliente)["A+"] == 5
+    salidas = cliente.get("/inventario/movimientos").json()
+    assert all(m["tipo_movimiento"] == "Entrada" for m in salidas)
+
+
+def test_salida_sin_detalles(cliente):
+    respuesta = cliente.post("/inventario/salidas", json={"motivo": "Descarte", "detalles": []})
+    assert respuesta.status_code == 422
+
+
+# ---------- Movimientos (RF-11) ----------
+
+def test_movimientos_filtrados(cliente):
+    entrada(cliente, "B+")
+    entrada(cliente, "AB-")
+    hoy = str(date.today())
+
+    solo_b = cliente.get("/inventario/movimientos", params={"tipo_sanguineo": "B+"}).json()
+    assert [m["tipo_sanguineo"] for m in solo_b] == ["B+"]
+
+    de_hoy = cliente.get("/inventario/movimientos", params={"desde": hoy, "hasta": hoy}).json()
+    assert len(de_hoy) == 2
+
+    ayer = str(date.today() - timedelta(days=1))
+    assert cliente.get("/inventario/movimientos", params={"hasta": ayer}).json() == []
+
+    rango_malo = cliente.get("/inventario/movimientos", params={"desde": hoy, "hasta": ayer})
+    assert rango_malo.status_code == 400
+
+
+# ---------- Nivel mínimo (RF-12) ----------
+
+def test_cambiar_nivel_minimo(cliente, avisos_enviados):
+    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": 4})
+    assert respuesta.status_code == 200
+    assert respuesta.json()["nivel_minimo"] == 4
+    assert avisos_enviados == [("AB-", 0, 4)]                # CU-07 avisa a alertas
+
+
+def test_nivel_minimo_negativo(cliente):
+    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": -1})
+    assert respuesta.status_code == 422
+
+
+# ---------- Alertas caído (CU-10, flujo 1a / RNF-07) ----------
+
+def test_alertas_caido_guarda_aviso_y_lo_reenvia(cliente, monkeypatch, avisos_enviados):
+    async def alertas_caido(tipo_sanguineo, cantidad_disponible, nivel_minimo):
+        return False
+
+    monkeypatch.setattr(alertas, "notificar", alertas_caido)
+
+    # El movimiento se registra aunque alertas no responda
+    assert entrada(cliente, "O+").status_code == 201
+    assert entrada(cliente, "O+").status_code == 201
+    assert existencias_por_tipo(cliente)["O+"] == 2
+
+    # Solo queda UN aviso pendiente para O+
+    pendientes = cliente.portal.call(database.fetch_all, "SELECT tipo_sanguineo FROM aviso_pendiente")
+    assert [p["tipo_sanguineo"] for p in pendientes] == ["O+"]
+
+    # Alertas vuelve: se reenvía con las existencias ACTUALES y se borra el pendiente
+    async def alertas_activo(tipo_sanguineo, cantidad_disponible, nivel_minimo):
+        avisos_enviados.append((tipo_sanguineo, cantidad_disponible, nivel_minimo))
+        return True
+
+    monkeypatch.setattr(alertas, "notificar", alertas_activo)
+    assert cliente.portal.call(reenviar_avisos_pendientes) == 1
+    assert avisos_enviados == [("O+", 2, 10)]
+    assert cliente.portal.call(database.fetch_all, "SELECT * FROM aviso_pendiente") == []

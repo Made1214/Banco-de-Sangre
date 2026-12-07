@@ -6,10 +6,11 @@ from pathlib import Path
 
 from asyncpg.exceptions import PostgresError
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.database import database
-from app.routers import salud
+from app.routers import donantes, salud
 
 # ---------- Logs: se guardan en logs/app.log y también se muestran en consola ----------
 Path("logs").mkdir(exist_ok=True)
@@ -54,5 +55,52 @@ async def database_error_handler(request: Request, exc: PostgresError):
     )
 
 
+# ---------- La base de datos no responde (apagada o reiniciándose) ----------
+# Si no se puede abrir la conexión, Python lanza un OSError (error de red).
+@app.exception_handler(OSError)
+async def database_unavailable_handler(request: Request, exc: OSError):
+    logger.error("No se pudo conectar a la base de datos: %s", exc)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "La base de datos no está disponible en este momento. Intente más tarde."},
+    )
+
+
+# ---------- Errores de validación en español (RNF-10) ----------
+# Pydantic genera los mensajes en inglés; aquí se traducen y se indica el campo con error.
+EJEMPLOS = {"cedula": "8-1004-668", "telefono": "6123-4567", "correo": "nombre@correo.com"}
+
+
+def traducir_error(error: dict) -> str:
+    tipo = error["type"]
+    campo = error["loc"][-1]
+    if tipo == "missing":
+        return "Campo obligatorio."
+    if tipo == "string_pattern_mismatch":
+        return f"Formato inválido. Ejemplo: {EJEMPLOS.get(campo, '')}".strip()
+    if tipo == "literal_error":
+        opciones = error["ctx"]["expected"].replace(" or ", " o ")
+        return f"Valor no permitido. Opciones: {opciones}."
+    if tipo == "string_too_short":
+        return f"Debe tener al menos {error['ctx']['min_length']} caracteres."
+    if tipo == "string_too_long":
+        return f"Debe tener como máximo {error['ctx']['max_length']} caracteres."
+    if tipo.startswith("date"):
+        return "Fecha inválida. Use el formato AAAA-MM-DD."
+    if tipo.startswith("int") or tipo.startswith("greater_than"):
+        return "Debe ser un número entero positivo."
+    return "Valor inválido."
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    errores = [
+        {"campo": str(error["loc"][-1]), "mensaje": traducir_error(error)}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": "Datos inválidos", "errores": errores})
+
+
 # ---------- Rutas ----------
 app.include_router(salud.router)
+app.include_router(donantes.router)

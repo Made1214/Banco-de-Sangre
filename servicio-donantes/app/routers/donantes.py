@@ -31,8 +31,13 @@ def fecha_texto(dia: date) -> str:
     return f"{dia.day} {MESES[dia.month - 1]} {dia.year}"
 
 
-async def buscar_donante(id: int):
+# con bloquear=True la fila queda reservada hasta el final de la transaccion; asi dos
+# peticiones del mismo donante a la vez se atienden una despues de la otra y no se
+# saltan las reglas RN-04 y RN-06
+async def buscar_donante(id: int, bloquear: bool = False):
     query = donantes.select().where(donantes.c.id_donante == id)
+    if bloquear:
+        query = query.with_for_update()
     donante = await database.fetch_one(query)
     if donante is None:
         raise HTTPException(status_code=404, detail="Donante no encontrado")
@@ -113,27 +118,28 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     if not cambios:
         raise HTTPException(status_code=400, detail="No se envió ningún dato para actualizar.")
 
-    donante = await buscar_donante(id)
+    async with database.transaction():
+        donante = await buscar_donante(id, bloquear=True)
 
-    # RN-06: el tipo solo se corrige si todavia no tiene donaciones
-    if "tipo_sanguineo" in cambios and cambios["tipo_sanguineo"] != donante["tipo_sanguineo"]:
-        total = await database.fetch_val(
-            select(func.count()).select_from(donaciones).where(donaciones.c.id_donante == id)
-        )
-        if total > 0:
-            raise HTTPException(
-                status_code=400,
-                detail=f"No se puede cambiar el tipo sanguíneo: el donante ya tiene "
-                       + ("1 donación registrada." if total == 1 else f"{total} donaciones registradas."),
+        # RN-06: el tipo solo se corrige si todavia no tiene donaciones
+        if "tipo_sanguineo" in cambios and cambios["tipo_sanguineo"] != donante["tipo_sanguineo"]:
+            total = await database.fetch_val(
+                select(func.count()).select_from(donaciones).where(donaciones.c.id_donante == id)
             )
+            if total > 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"No se puede cambiar el tipo sanguíneo: el donante ya tiene "
+                           + ("1 donación registrada." if total == 1 else f"{total} donaciones registradas."),
+                )
 
-    query = (
-        donantes.update()
-        .where(donantes.c.id_donante == id)
-        .values(**cambios)
-        .returning(*donantes.c)
-    )
-    return await database.fetch_one(query)
+        query = (
+            donantes.update()
+            .where(donantes.c.id_donante == id)
+            .values(**cambios)
+            .returning(*donantes.c)
+        )
+        return await database.fetch_one(query)
 
 
 @router.post(
@@ -144,43 +150,49 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     description="CU-04, RF-05 y RF-08.",
 )
 async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
-    donante = await buscar_donante(id)
     fecha = datos.fecha_donacion
-
-    # RN-05
-    if donante["estado"] != "Activo":
-        raise HTTPException(status_code=400, detail="El donante está inactivo y no puede donar.")
-
     if fecha > date.today():
         raise HTTPException(status_code=400, detail="La fecha de la donación no puede ser futura.")
 
-    # RN-03: edad en la fecha de la donacion
-    edad = calcular_edad(donante["fecha_nacimiento"], fecha)
-    if not edad_permitida(edad):
-        raise HTTPException(
-            status_code=400,
-            detail=f"En la fecha de la donación el donante tiene {edad} años; "
-                   f"debe tener entre 18 y 65.",
+    # las reglas se revisan y la donacion se guarda con el donante bloqueado, para que
+    # dos donaciones enviadas a la vez no pasen las dos la regla de los 90 dias
+    async with database.transaction():
+        donante = await buscar_donante(id, bloquear=True)
+
+        # RN-05
+        if donante["estado"] != "Activo":
+            raise HTTPException(status_code=400, detail="El donante está inactivo y no puede donar.")
+
+        # RN-03: edad en la fecha de la donacion
+        edad = calcular_edad(donante["fecha_nacimiento"], fecha)
+        if not edad_permitida(edad):
+            raise HTTPException(
+                status_code=400,
+                detail=f"En la fecha de la donación el donante tiene {edad} años; "
+                       f"debe tener entre 18 y 65.",
+            )
+
+        # RN-04: 90 dias desde la ultima donacion
+        ultima = await database.fetch_val(
+            select(func.max(donaciones.c.fecha_donacion)).where(donaciones.c.id_donante == id)
+        )
+        if ultima is not None and fecha < proxima_fecha_para_donar(ultima):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Deben pasar al menos 90 días entre donaciones. Última donación: {fecha_texto(ultima)}. "
+                       f"Podrá volver a donar a partir del {fecha_texto(proxima_fecha_para_donar(ultima))}.",
+            )
+
+        # la donacion se guarda aunque el inventario este caido; queda pendiente
+        # (id_movimiento vacio) hasta que se pueda sumar la unidad
+        nueva = await database.fetch_one(
+            donaciones.insert()
+            .values(id_donante=id, **datos.model_dump())
+            .returning(*donaciones.c)
         )
 
-    # RN-04: 90 dias desde la ultima donacion
-    ultima = await database.fetch_val(
-        select(func.max(donaciones.c.fecha_donacion)).where(donaciones.c.id_donante == id)
-    )
-    if ultima is not None and fecha < proxima_fecha_para_donar(ultima):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Deben pasar al menos 90 días entre donaciones. Última donación: {fecha_texto(ultima)}. "
-                   f"Podrá volver a donar a partir del {fecha_texto(proxima_fecha_para_donar(ultima))}.",
-        )
-
-    # la donacion se guarda aunque el inventario este caido; queda pendiente
-    # (id_movimiento vacio) hasta que se pueda sumar la unidad
-    nueva = await database.fetch_one(
-        donaciones.insert()
-        .values(id_donante=id, **datos.model_dump())
-        .returning(*donaciones.c)
-    )
+    # la llamada al inventario va fuera de la transaccion para no tener el donante
+    # bloqueado mientras se espera la respuesta
     try:
         return await sumar_al_inventario(donante["tipo_sanguineo"], nueva)
     except inventario.InventarioNoDisponible:

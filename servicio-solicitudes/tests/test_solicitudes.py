@@ -136,9 +136,32 @@ def test_reevaluar_pendiente(cliente, inv):
 def test_cancelar_pendiente(cliente, inv):
     inv.caido = True
     id = nueva_solicitud(cliente).json()["id_solicitud"]
+    inv.caido = False
     datos = cliente.patch(f"/solicitudes/{id}/cancelar").json()
     assert datos["estado"] == "Cancelada"
     assert datos["fecha_resolucion"] is not None
+
+
+def test_cancelar_con_inventario_caido_sigue_pendiente(cliente, inv):
+    inv.caido = True
+    id = nueva_solicitud(cliente).json()["id_solicitud"]
+    respuesta = cliente.patch(f"/solicitudes/{id}/cancelar")
+    assert respuesta.status_code == 503
+    assert cliente.get(f"/solicitudes/{id}").json()["estado"] == "Pendiente"
+
+
+def test_cancelar_con_salida_ya_registrada_queda_aprobada(cliente, inv):
+    inv.existencias["B+"] = 4
+    inv.respuesta_perdida = True
+    id = nueva_solicitud(cliente, "B+", 2).json()["id_solicitud"]
+    assert inv.existencias["B+"] == 2
+
+    respuesta = cliente.patch(f"/solicitudes/{id}/cancelar")
+    assert respuesta.status_code == 409
+    assert "Aprobada" in respuesta.json()["detail"]
+    datos = cliente.get(f"/solicitudes/{id}").json()
+    assert datos["estado"] == "Aprobada"
+    assert [(d["tipo_sanguineo_asignado"], d["cantidad_asignada"]) for d in datos["detalles"]] == [("B+", 2)]
 
 
 def test_solo_pendientes_se_reevaluan_o_cancelan(cliente, inv):

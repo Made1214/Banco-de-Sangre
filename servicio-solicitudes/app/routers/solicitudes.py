@@ -246,9 +246,28 @@ async def reevaluar_solicitud(id: IdSolicitud):
 async def cancelar_solicitud(id: IdSolicitud):
     async with database.transaction():
         await bloquear_pendiente(id)
-        await database.execute(
-            solicitudes.update()
-            .where(solicitudes.c.id_solicitud == id)
-            .values(estado="Cancelada", fecha_resolucion=func.now())
+        # si el inventario ya desconto las unidades (se perdio su respuesta), cancelar
+        # dejaria esas unidades fuera del inventario sin una solicitud que las explique
+        try:
+            previas = await inventario.salidas_registradas(id)
+        except inventario.InventarioNoDisponible:
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo confirmar con el inventario si ya se descontaron unidades "
+                       "para esta solicitud. Sigue pendiente; intente cancelarla más tarde.",
+            )
+        if previas:
+            await aprobar(id, previas)
+        else:
+            await database.execute(
+                solicitudes.update()
+                .where(solicitudes.c.id_solicitud == id)
+                .values(estado="Cancelada", fecha_resolucion=func.now())
+            )
+    if previas:
+        raise HTTPException(
+            status_code=409,
+            detail="No se canceló: el inventario ya había descontado las unidades de esta "
+                   "solicitud, así que quedó Aprobada.",
         )
     return await obtener_solicitud(id)

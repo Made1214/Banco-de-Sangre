@@ -29,7 +29,7 @@ HOSPITAL = [requiere_roles("SOLICITANTE", "ADMIN")]
 INVENTARIO = [requiere_roles("REGISTRO", "ADMIN")]
 IdSolicitud = Annotated[int, Path(gt=0, description="ID positivo de la solicitud")]
 
-# si el inventario responde 409 se evalua una vez mas (CU-08, 6a)
+# si el inventario responde 409 se evalua una vez mas (CU-12, 5a)
 INTENTOS = 2
 
 
@@ -288,7 +288,7 @@ YA_APROBADA = ("No se cambió: el inventario ya había descontado las unidades d
     "/{id}/aprobar",
     response_model=Solicitud,
     summary="Aprobar solicitud pendiente (Personal de registro y administrador)",
-    description="CU-09, RF-15, RF-16 y RF-18. Si hay unidades compatibles se descuentan del "
+    description="CU-12, RF-14 a RF-16 y RF-18. Si hay unidades compatibles se descuentan del "
                 "inventario y queda Aprobada. Si faltan unidades o el inventario no responde "
                 "sigue Pendiente y en «observacion» se indica por qué.",
     dependencies=INVENTARIO,
@@ -304,7 +304,7 @@ async def aprobar_solicitud(id: IdSolicitud):
     "/{id}/rechazar",
     response_model=Solicitud,
     summary="Rechazar solicitud pendiente (Personal de registro y administrador)",
-    description="CU-09, RF-18. El banco decide no atenderla; el motivo es obligatorio. "
+    description="CU-12, RF-18. El banco decide no atenderla; el motivo es obligatorio. "
                 "Si el inventario ya había descontado sus unidades, queda Aprobada (409).",
     dependencies=INVENTARIO,
 )

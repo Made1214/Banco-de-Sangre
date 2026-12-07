@@ -534,7 +534,7 @@ def cambiar_minimo(user, token):
     return redirect(url_for("inventario"))
 
 
-# solicitudes: CU-08 y CU-09
+# solicitudes: CU-08, CU-09 y CU-12
 def filtros_solicitudes():
     return {campo: request.args.get(campo, "").strip() for campo in ("estado", "prioridad", "desde", "hasta")}
 

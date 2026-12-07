@@ -1,17 +1,5 @@
-"""Carga datos de demostración usando la propia API (a través del gateway).
-
-Por cada tipo sanguíneo registra varios donantes y una donación de cada uno.
-Así el inventario se llena por el flujo real: donante -> donación -> entrada
-en el inventario (1 unidad, RN-07) -> aviso al servicio de alertas.
-
-Uso (con el sistema levantado):
-    python3 scripts/cargar_datos_demo.py                          # 3 unidades por tipo
-    python3 scripts/cargar_datos_demo.py http://localhost:8080 5  # otro puerto, 5 por tipo
-
-Solo usa la librería estándar de Python (no hay que instalar nada).
-Se puede ejecutar varias veces: si un donante ya existe, lo reutiliza.
-"""
-
+# carga datos de prueba usando la api
+# uso: python3 scripts/cargar_datos_demo.py [url] [unidades por tipo]
 import json
 import sys
 import urllib.error
@@ -21,7 +9,6 @@ TIPOS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
 
 def llamar(metodo: str, url: str, datos: dict | None = None) -> tuple[int, object]:
-    """Hace una petición HTTP con JSON y devuelve (código, respuesta)."""
     cuerpo = json.dumps(datos).encode() if datos is not None else None
     peticion = urllib.request.Request(
         url, data=cuerpo, method=metodo, headers={"Content-Type": "application/json"}
@@ -29,7 +16,7 @@ def llamar(metodo: str, url: str, datos: dict | None = None) -> tuple[int, objec
     try:
         with urllib.request.urlopen(peticion, timeout=10) as respuesta:
             return respuesta.status, json.loads(respuesta.read())
-    except urllib.error.HTTPError as error:   # 4xx o 5xx: se devuelve igual para revisarlo
+    except urllib.error.HTTPError as error:
         return error.code, json.loads(error.read() or b"{}")
 
 
@@ -39,7 +26,7 @@ def main() -> None:
 
     for i, tipo in enumerate(TIPOS):
         for n in range(1, por_tipo + 1):
-            cedula = f"9-{900 + i}-{n}"   # cédulas inventadas, una por donante
+            cedula = f"9-{900 + i}-{n}"
             codigo, donante = llamar("POST", f"{base}/donantes", {
                 "cedula": cedula,
                 "nombre": "Donante",
@@ -51,7 +38,7 @@ def main() -> None:
                 "correo": f"demo{i}{n}@correo.com",
                 "direccion": "Ciudad de Panamá",
             })
-            if codigo == 409:   # ya existía: se busca por cédula
+            if codigo == 409:
                 _, encontrados = llamar("GET", f"{base}/donantes?cedula={cedula}")
                 donante = encontrados[0]
             elif codigo != 201:

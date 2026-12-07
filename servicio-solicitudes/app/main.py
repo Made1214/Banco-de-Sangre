@@ -1,5 +1,3 @@
-"""Punto de entrada del microservicio de solicitudes."""
-
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,7 +11,6 @@ from app.database import database
 from app.datos_iniciales import cargar_compatibilidad
 from app.routers import solicitudes, salud
 
-# ---------- Logs: se guardan en logs/app.log y también se muestran en consola ----------
 Path("logs").mkdir(exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
@@ -23,12 +20,10 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-# ---------- Ciclo de vida: abrir y cerrar la conexión a la BD ----------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await database.connect()
     logger.info("Conectado a la base de datos")
-    # Al iniciar se carga la tabla de compatibilidad (Tarea 2, sección 7)
     await cargar_compatibilidad()
     try:
         yield
@@ -36,7 +31,6 @@ async def lifespan(app: FastAPI):
         await database.disconnect()
 
 
-# La documentación queda en /solicitudes/docs para que funcione a través del gateway (RNF-10)
 app = FastAPI(
     title="Servicio de solicitudes",
     description="Solicitudes de sangre: compatibilidad, asignación de unidades y seguimiento",
@@ -48,7 +42,6 @@ app = FastAPI(
 )
 
 
-# ---------- Manejo de errores de PostgreSQL ----------
 @app.exception_handler(PostgresError)
 async def database_error_handler(request: Request, exc: PostgresError):
     logger.error("Error en PostgreSQL: %s", type(exc).__name__)
@@ -58,8 +51,6 @@ async def database_error_handler(request: Request, exc: PostgresError):
     )
 
 
-# ---------- La base de datos no responde (apagada o reiniciándose) ----------
-# Si no se puede abrir la conexión, Python lanza un OSError (error de red).
 @app.exception_handler(OSError)
 async def database_unavailable_handler(request: Request, exc: OSError):
     logger.error("No se pudo conectar a la base de datos: %s", exc)
@@ -69,8 +60,6 @@ async def database_unavailable_handler(request: Request, exc: OSError):
     )
 
 
-# ---------- Errores de validación en español (RNF-10) ----------
-# Pydantic genera los mensajes en inglés; aquí se traducen y se indica el campo con error.
 EJEMPLOS = {"tipo_sanguineo_receptor": "O+"}
 
 
@@ -104,6 +93,5 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     return JSONResponse(status_code=422, content={"detail": "Datos inválidos", "errores": errores})
 
 
-# ---------- Rutas ----------
 app.include_router(salud.router)
 app.include_router(solicitudes.router)

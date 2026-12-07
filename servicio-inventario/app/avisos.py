@@ -1,15 +1,9 @@
-"""Avisos al servicio de alertas y reenvío de los avisos pendientes (CU-10, RNF-07).
-
-Si el servicio de alertas no responde, el movimiento se guarda de todas formas y
-se anota un aviso en la tabla aviso_pendiente. Una tarea en segundo plano lo
-reenvía cada cierto tiempo hasta que el servicio de alertas vuelva a responder.
-"""
-
 import asyncio
 import logging
 
 from decouple import config
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.clientes import alertas
 from app.database import database
@@ -19,61 +13,80 @@ logger = logging.getLogger(__name__)
 
 SEGUNDOS_ENTRE_REINTENTOS = config("SEGUNDOS_ENTRE_REINTENTOS", default=30, cast=int)
 
+_candados: dict = {}
 
-async def avisar_alertas(tipo_sanguineo: str) -> None:
-    """Envía al servicio de alertas el estado actual de un tipo sanguíneo."""
-    existencia = await database.fetch_one(
-        existencias.select().where(existencias.c.tipo_sanguineo == tipo_sanguineo)
+
+def _candado() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    return _candados.setdefault(loop, asyncio.Lock())
+
+
+async def anotar_aviso(tipo_sanguineo: str) -> None:
+    query = (
+        insert(avisos_pendientes)
+        .values(tipo_sanguineo=tipo_sanguineo)
+        .on_conflict_do_update(
+            index_elements=["tipo_sanguineo"],
+            set_={"version": avisos_pendientes.c.version + 1},
+        )
     )
-    enviado = await alertas.notificar(
-        tipo_sanguineo, existencia["cantidad_disponible"], existencia["nivel_minimo"]
-    )
-    if not enviado:
-        await guardar_aviso_pendiente(tipo_sanguineo)
+    await database.execute(query)
 
 
-async def guardar_aviso_pendiente(tipo_sanguineo: str) -> None:
-    """Anota el aviso para reenviarlo después.
+async def enviar_aviso(tipo_sanguineo: str) -> bool:
+    async with _candado():
+        aviso = await database.fetch_one(
+            select(avisos_pendientes.c.id_aviso, avisos_pendientes.c.version,
+                   existencias.c.cantidad_disponible, existencias.c.nivel_minimo)
+            .join(existencias, existencias.c.tipo_sanguineo == avisos_pendientes.c.tipo_sanguineo)
+            .where(avisos_pendientes.c.tipo_sanguineo == tipo_sanguineo)
+        )
+        if aviso is None:
+            return True
 
-    Basta un aviso por tipo: al reenviarlo se mandan las existencias ACTUALES,
-    no las del momento en que falló.
-    """
-    ya_existe = await database.fetch_val(
-        select(avisos_pendientes.c.id_aviso)
-        .where(avisos_pendientes.c.tipo_sanguineo == tipo_sanguineo)
-    )
-    if ya_existe is None:
-        await database.execute(avisos_pendientes.insert().values(tipo_sanguineo=tipo_sanguineo))
+        # solo se borra si nadie lo volvio a anotar mientras se enviaba
+        llego = await alertas.notificar(
+            tipo_sanguineo, aviso["cantidad_disponible"], aviso["nivel_minimo"]
+        )
+        if not llego:
+            return False
+
+        await database.execute(
+            avisos_pendientes.delete().where(
+                avisos_pendientes.c.id_aviso == aviso["id_aviso"],
+                avisos_pendientes.c.version == aviso["version"],
+            )
+        )
+        return True
+
+
+async def enviar_aviso_seguro(tipo_sanguineo: str) -> None:
+    try:
+        if not await enviar_aviso(tipo_sanguineo):
+            logger.warning("Alertas no respondió; el aviso de %s queda pendiente", tipo_sanguineo)
+    except Exception as error:
+        logger.error("Error al enviar el aviso de %s: %s", tipo_sanguineo, error)
 
 
 async def reenviar_avisos_pendientes() -> int:
-    """Intenta reenviar todos los avisos pendientes. Devuelve cuántos se enviaron."""
     pendientes = await database.fetch_all(
-        select(avisos_pendientes.c.id_aviso, existencias)
-        .join(existencias, existencias.c.tipo_sanguineo == avisos_pendientes.c.tipo_sanguineo)
-        .order_by(avisos_pendientes.c.fecha_aviso)
+        select(avisos_pendientes.c.tipo_sanguineo).order_by(avisos_pendientes.c.fecha_aviso,
+                                                            avisos_pendientes.c.id_aviso)
     )
     enviados = 0
     for aviso in pendientes:
-        llego = await alertas.notificar(
-            aviso["tipo_sanguineo"], aviso["cantidad_disponible"], aviso["nivel_minimo"]
-        )
-        if not llego:
-            break  # el servicio sigue caído; se intenta en la próxima vuelta
-        await database.execute(
-            avisos_pendientes.delete().where(avisos_pendientes.c.id_aviso == aviso["id_aviso"])
-        )
+        if not await enviar_aviso(aviso["tipo_sanguineo"]):
+            break
         enviados += 1
     if enviados:
-        logger.info("Se reenviaron %s aviso(s) pendiente(s) al servicio de alertas", enviados)
+        logger.info("Se enviaron %s aviso(s) pendiente(s) al servicio de alertas", enviados)
     return enviados
 
 
 async def ciclo_de_reenvio() -> None:
-    """Tarea en segundo plano: cada N segundos reintenta los avisos pendientes."""
     while True:
-        await asyncio.sleep(SEGUNDOS_ENTRE_REINTENTOS)
         try:
             await reenviar_avisos_pendientes()
-        except Exception as error:  # que un error no detenga el ciclo
+        except Exception as error:
             logger.error("Error al reenviar avisos pendientes: %s", error)
+        await asyncio.sleep(SEGUNDOS_ENTRE_REINTENTOS)

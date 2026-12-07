@@ -1,5 +1,3 @@
-"""Punto de entrada del microservicio de donantes."""
-
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,7 +10,6 @@ from fastapi.responses import JSONResponse
 from app.database import database
 from app.routers import donantes, salud
 
-# ---------- Logs: se guardan en logs/app.log y también se muestran en consola ----------
 Path("logs").mkdir(exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
@@ -22,7 +19,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-# ---------- Ciclo de vida: abrir y cerrar la conexión a la BD ----------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await database.connect()
@@ -33,7 +29,6 @@ async def lifespan(app: FastAPI):
         await database.disconnect()
 
 
-# La documentación queda en /donantes/docs para que funcione a través del gateway (RNF-10)
 app = FastAPI(
     title="Servicio de donantes",
     description="Registro, consulta y actualización de donantes y sus donaciones",
@@ -45,7 +40,6 @@ app = FastAPI(
 )
 
 
-# ---------- Manejo de errores de PostgreSQL ----------
 @app.exception_handler(PostgresError)
 async def database_error_handler(request: Request, exc: PostgresError):
     logger.error("Error en PostgreSQL: %s", type(exc).__name__)
@@ -55,8 +49,6 @@ async def database_error_handler(request: Request, exc: PostgresError):
     )
 
 
-# ---------- La base de datos no responde (apagada o reiniciándose) ----------
-# Si no se puede abrir la conexión, Python lanza un OSError (error de red).
 @app.exception_handler(OSError)
 async def database_unavailable_handler(request: Request, exc: OSError):
     logger.error("No se pudo conectar a la base de datos: %s", exc)
@@ -66,8 +58,6 @@ async def database_unavailable_handler(request: Request, exc: OSError):
     )
 
 
-# ---------- Errores de validación en español (RNF-10) ----------
-# Pydantic genera los mensajes en inglés; aquí se traducen y se indica el campo con error.
 EJEMPLOS = {"cedula": "8-1004-668", "telefono": "6123-4567", "correo": "nombre@correo.com"}
 
 
@@ -101,6 +91,5 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     return JSONResponse(status_code=422, content={"detail": "Datos inválidos", "errores": errores})
 
 
-# ---------- Rutas ----------
 app.include_router(salud.router)
 app.include_router(donantes.router)

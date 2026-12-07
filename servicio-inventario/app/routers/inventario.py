@@ -1,34 +1,69 @@
-"""Rutas del servicio de inventario (Tarea 2, sección 6.2)."""
-
 from datetime import date, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query
+from asyncpg.exceptions import UniqueViolationError
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query
 from sqlalchemy import select
 
-from app.avisos import avisar_alertas
+from app.avisos import anotar_aviso, enviar_aviso_seguro
 from app.database import database
 from app.models.inventario import existencias, movimientos
 from app.schemas.inventario import (
-    EntradaCreate, Existencia, Movimiento, NivelMinimoUpdate, SalidaCreate, TipoSanguineo,
+    EntradaCreate, Existencia, Motivo, Movimiento, NivelMinimoUpdate, SalidaCreate, TipoSanguineo,
 )
 
 router = APIRouter(prefix="/inventario", tags=["inventario"])
 
 
-# ---------- RF-07 / RF-10: Consultar existencias ----------
+async def movimientos_registrados(tipo_movimiento: str, motivo: str, referencia: int | None):
+    if referencia is None:
+        return []
+    return await database.fetch_all(
+        movimientos.select()
+        .where(
+            movimientos.c.tipo_movimiento == tipo_movimiento,
+            movimientos.c.motivo == motivo,
+            movimientos.c.referencia_origen == referencia,
+        )
+        .order_by(movimientos.c.id_movimiento)
+    )
 
-@router.get("", response_model=list[Existencia])
+
+@router.get(
+    "",
+    response_model=list[Existencia],
+    summary="Consultar existencias",
+    description="**Actor:** Personal de registro y administrador<br>**Caso de uso:** CU-05 · **Requerimiento:** RF-07, RF-10<br>También la usa el servicio de solicitudes al evaluar una solicitud (CU-08).",
+)
 async def consultar_existencias():
     query = existencias.select().order_by(existencias.c.tipo_sanguineo)
     return await database.fetch_all(query)
 
 
-# ---------- RF-08: Registrar entrada ----------
+@router.post(
+    "/entradas",
+    response_model=Movimiento,
+    status_code=201,
+    summary="Registrar entrada",
+    description="**Actor:** Sistema: la llama el servicio de donantes<br>**Caso de uso:** CU-04 · **Requerimiento:** RF-08",
+)
+async def registrar_entrada(datos: EntradaCreate, tareas: BackgroundTasks):
+    # si ya se registro esta entrada se devuelve la misma
+    previos = await movimientos_registrados("Entrada", datos.motivo, datos.referencia_origen)
+    if previos:
+        return previos[0]
 
-@router.post("/entradas", response_model=Movimiento, status_code=201)
-async def registrar_entrada(datos: EntradaCreate):
-    # Transacción: se actualiza la existencia y se guarda el movimiento, o nada (RNF-09)
+    try:
+        movimiento = await guardar_entrada(datos)
+    except UniqueViolationError:
+        previos = await movimientos_registrados("Entrada", datos.motivo, datos.referencia_origen)
+        return previos[0]
+
+    tareas.add_task(enviar_aviso_seguro, datos.tipo_sanguineo)
+    return movimiento
+
+
+async def guardar_entrada(datos: EntradaCreate):
     async with database.transaction():
         cantidad_resultante = await database.fetch_val(
             existencias.update()
@@ -48,23 +83,37 @@ async def registrar_entrada(datos: EntradaCreate):
             )
             .returning(*movimientos.c)
         )
-
-    # Ya guardado (COMMIT): ahora se avisa a alertas. Si falla, queda pendiente.
-    await avisar_alertas(datos.tipo_sanguineo)
+        await anotar_aviso(datos.tipo_sanguineo)
     return movimiento
 
 
-# ---------- RF-09: Registrar salida (uno o varios tipos) ----------
+@router.post(
+    "/salidas",
+    response_model=list[Movimiento],
+    status_code=201,
+    summary="Registrar salida",
+    description="**Actor:** Personal de registro (descarte) y servicio de solicitudes<br>**Caso de uso:** CU-06 y CU-08 · **Requerimiento:** RF-09",
+)
+async def registrar_salida(datos: SalidaCreate, tareas: BackgroundTasks):
+    previos = await movimientos_registrados("Salida", datos.motivo, datos.referencia_origen)
+    if previos:
+        return previos
 
-@router.post("/salidas", response_model=list[Movimiento], status_code=201)
-async def registrar_salida(datos: SalidaCreate):
+    try:
+        registrados = await guardar_salida(datos)
+    except UniqueViolationError:
+        return await movimientos_registrados("Salida", datos.motivo, datos.referencia_origen)
+
+    for tipo in dict.fromkeys(d.tipo_sanguineo for d in datos.detalles):
+        tareas.add_task(enviar_aviso_seguro, tipo)
+    return registrados
+
+
+async def guardar_salida(datos: SalidaCreate):
     registrados = []
 
-    # Todo o nada: si un tipo no alcanza, se deshacen también los anteriores (ROLLBACK)
     async with database.transaction():
         for detalle in datos.detalles:
-            # Se descuenta SOLO si hay suficiente (RN-14). Si no alcanza, no se
-            # actualiza ninguna fila y la consulta devuelve None.
             cantidad_resultante = await database.fetch_val(
                 existencias.update()
                 .where(
@@ -99,18 +148,20 @@ async def registrar_salida(datos: SalidaCreate):
                 .returning(*movimientos.c)
             )
             registrados.append(movimiento)
-
-    # Se avisa a alertas una vez por cada tipo afectado
-    for tipo in dict.fromkeys(d.tipo_sanguineo for d in datos.detalles):
-        await avisar_alertas(tipo)
+            await anotar_aviso(detalle.tipo_sanguineo)
     return registrados
 
 
-# ---------- RF-11: Historial de movimientos ----------
-
-@router.get("/movimientos", response_model=list[Movimiento])
+@router.get(
+    "/movimientos",
+    response_model=list[Movimiento],
+    summary="Historial de movimientos",
+    description="**Actor:** Personal de registro y administrador<br>**Caso de uso:** CU-05 · **Requerimiento:** RF-11",
+)
 async def listar_movimientos(
     tipo_sanguineo: TipoSanguineo | None = Query(None, description="Ej. O+ (en la URL: O%2B)"),
+    motivo: Motivo | None = Query(None),
+    referencia_origen: int | None = Query(None, ge=1, description="ID de la donación o solicitud"),
     desde: date | None = Query(None, description="Fecha inicial AAAA-MM-DD (incluida)"),
     hasta: date | None = Query(None, description="Fecha final AAAA-MM-DD (incluida)"),
     limit: int = Query(100, ge=1, le=1000, description="Máximo de registros por página"),
@@ -122,29 +173,37 @@ async def listar_movimientos(
     query = movimientos.select()
     if tipo_sanguineo:
         query = query.where(movimientos.c.tipo_sanguineo == tipo_sanguineo)
+    if motivo:
+        query = query.where(movimientos.c.motivo == motivo)
+    if referencia_origen:
+        query = query.where(movimientos.c.referencia_origen == referencia_origen)
     if desde:
         query = query.where(movimientos.c.fecha_movimiento >= desde)
     if hasta:
-        # Se incluye todo el día "hasta": menor que el día siguiente
         query = query.where(movimientos.c.fecha_movimiento < hasta + timedelta(days=1))
 
     query = query.order_by(movimientos.c.fecha_movimiento.desc()).limit(limit).offset(offset)
     return await database.fetch_all(query)
 
 
-# ---------- RF-12: Configurar nivel mínimo ----------
-
-@router.put("/{tipo}/nivel-minimo", response_model=Existencia)
+@router.put(
+    "/{tipo}/nivel-minimo",
+    response_model=Existencia,
+    summary="Configurar nivel mínimo",
+    description="**Actor:** Administrador<br>**Caso de uso:** CU-07 · **Requerimiento:** RF-12",
+)
 async def cambiar_nivel_minimo(
     tipo: Annotated[TipoSanguineo, Path(description="Tipo sanguíneo, ej. O+ (en la URL: O%2B)")],
     datos: NivelMinimoUpdate,
+    tareas: BackgroundTasks,
 ):
-    existencia = await database.fetch_one(
-        existencias.update()
-        .where(existencias.c.tipo_sanguineo == tipo)
-        .values(nivel_minimo=datos.nivel_minimo)
-        .returning(*existencias.c)
-    )
-    # CU-07: al cambiar el mínimo también se avisa a alertas
-    await avisar_alertas(tipo)
+    async with database.transaction():
+        existencia = await database.fetch_one(
+            existencias.update()
+            .where(existencias.c.tipo_sanguineo == tipo)
+            .values(nivel_minimo=datos.nivel_minimo)
+            .returning(*existencias.c)
+        )
+        await anotar_aviso(tipo)
+    tareas.add_task(enviar_aviso_seguro, tipo)
     return existencia

@@ -1,5 +1,3 @@
-"""Rutas del servicio de alertas (Tarea 2, sección 6.4)."""
-
 from typing import Annotated
 
 from asyncpg.exceptions import UniqueViolationError
@@ -23,10 +21,7 @@ def crear_mensaje(tipo: str, cantidad: int, minimo: int) -> str:
             f"por debajo del mínimo de {minimo}.")
 
 
-# ---------- RF-19 / RF-22: Evaluar existencias (lo llama el inventario) ----------
-
 async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
-    """Decide si se crea, actualiza o cierra la alerta del tipo sanguíneo."""
     abierta = await database.fetch_one(
         alertas.select().where(
             alertas.c.tipo_sanguineo == datos.tipo_sanguineo,
@@ -35,9 +30,7 @@ async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
     )
     bajo_minimo = datos.cantidad_disponible < datos.nivel_minimo
 
-    # Caso 1: bajo el mínimo y sin alerta abierta -> se crea una alerta Activa (RN-16)
     if bajo_minimo and abierta is None:
-        # La transacción permite deshacer solo este INSERT si choca con el índice único
         async with database.transaction():
             nueva = await database.fetch_one(
                 alertas.insert()
@@ -53,7 +46,6 @@ async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
             )
         return {"accion": "creada", "alerta": nueva}
 
-    # Caso 2: sigue bajo el mínimo y ya hay alerta abierta -> solo se actualiza (CU-10, 2a)
     if bajo_minimo:
         actualizada = await database.fetch_one(
             alertas.update()
@@ -68,7 +60,6 @@ async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
         )
         return {"accion": "actualizada", "alerta": actualizada}
 
-    # Caso 3: alcanzó el mínimo y había alerta abierta -> se cierra sola (RN-17)
     if abierta is not None:
         resuelta = await database.fetch_one(
             alertas.update()
@@ -83,24 +74,29 @@ async def aplicar_evaluacion(datos: EvaluacionCreate) -> dict:
         )
         return {"accion": "resuelta", "alerta": resuelta}
 
-    # Caso 4: existencias suficientes y sin alerta abierta -> no hay nada que hacer
     return {"accion": "sin_cambios", "alerta": None}
 
 
-@router.post("/evaluar", response_model=ResultadoEvaluacion)
+@router.post(
+    "/evaluar",
+    response_model=ResultadoEvaluacion,
+    summary="Evaluar existencias",
+    description="**Actor:** Sistema: la llama el inventario automáticamente<br>**Caso de uso:** CU-10 · **Requerimiento:** RF-19, RF-22",
+)
 async def evaluar_existencias(datos: EvaluacionCreate):
     try:
         return await aplicar_evaluacion(datos)
     except UniqueViolationError:
-        # Dos avisos del mismo tipo llegaron al mismo tiempo y ambos intentaron crear
-        # la alerta. El índice único dejó pasar solo uno; este se evalúa de nuevo
-        # y ahora encontrará la alerta abierta y la actualizará.
+        # dos avisos al mismo tiempo, se evalua otra vez
         return await aplicar_evaluacion(datos)
 
 
-# ---------- RF-20: Consultar alertas ----------
-
-@router.get("", response_model=list[Alerta])
+@router.get(
+    "",
+    response_model=list[Alerta],
+    summary="Consultar alertas",
+    description="**Actor:** Administrador<br>**Caso de uso:** CU-11 · **Requerimiento:** RF-20",
+)
 async def listar_alertas(
     solo_abiertas: bool = Query(True, description="true: abiertas (Activa/Atendida). false: historial completo"),
     tipo_sanguineo: TipoSanguineo | None = Query(None, description="Ej. O+ (en la URL: O%2B)"),
@@ -117,21 +113,22 @@ async def listar_alertas(
     return await database.fetch_all(query)
 
 
-# ---------- RF-21: Atender alerta ----------
-
-@router.patch("/{id}/atender", response_model=Alerta)
+@router.patch(
+    "/{id}/atender",
+    response_model=Alerta,
+    summary="Atender alerta",
+    description="**Actor:** Administrador<br>**Caso de uso:** CU-11 · **Requerimiento:** RF-21",
+)
 async def atender_alerta(id: IdAlerta, datos: AtencionCreate):
     alerta = await database.fetch_one(alertas.select().where(alertas.c.id_alerta == id))
     if alerta is None:
         raise HTTPException(status_code=404, detail="Alerta no encontrada")
 
-    # CU-11, flujo 2a: una alerta resuelta no requiere atención
     if alerta["estado"] == "Resuelta":
         raise HTTPException(status_code=400, detail="La alerta ya está resuelta: no requiere atención.")
     if alerta["estado"] == "Atendida":
         raise HTTPException(status_code=400, detail="La alerta ya fue atendida.")
 
-    # Queda Atendida, pero sigue abierta hasta que las existencias se recuperen
     return await database.fetch_one(
         alertas.update()
         .where(alertas.c.id_alerta == id)

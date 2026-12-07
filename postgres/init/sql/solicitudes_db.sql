@@ -1,9 +1,3 @@
--- ============================================================
--- Tablas del servicio de solicitudes (base: solicitudes_db)
--- Se ejecuta con el usuario solicitudes_user, dueño de la base.
--- ============================================================
-
--- ---------- Solicitud ----------
 CREATE TABLE solicitud (
     id_solicitud            SERIAL        PRIMARY KEY,
     nombre_receptor         VARCHAR(120)  NOT NULL,
@@ -21,21 +15,18 @@ CREATE TABLE solicitud (
     CONSTRAINT chk_solicitud_cantidad  CHECK (cantidad_unidades > 0),
     CONSTRAINT chk_solicitud_prioridad CHECK (prioridad IN ('Normal','Urgente')),
     CONSTRAINT chk_solicitud_estado    CHECK (estado IN
-                                       ('Pendiente','Aprobada','Rechazada','Cancelada')),  -- RN-12
+                                       ('Pendiente','Aprobada','Rechazada','Cancelada')),
     CONSTRAINT chk_solicitud_receptor  CHECK (btrim(nombre_receptor) <> ''),
     CONSTRAINT chk_solicitud_solicitante CHECK (btrim(solicitante) <> '')
 );
 
--- Para la lista de pendientes: urgentes primero y luego por fecha (RN-13)
 CREATE INDEX idx_solicitud_estado_fecha ON solicitud (estado, prioridad, fecha_solicitud);
 
--- ---------- Detalle: unidades asignadas por tipo a una solicitud aprobada ----------
 CREATE TABLE detalle_solicitud (
     id_detalle              SERIAL      PRIMARY KEY,
     id_solicitud            INT         NOT NULL,
     tipo_sanguineo_asignado VARCHAR(3)  NOT NULL,
     cantidad_asignada       SMALLINT    NOT NULL,
-    -- Referencia lógica (RL) al movimiento de salida del inventario
     id_movimiento           INT,
 
     CONSTRAINT fk_detalle_solicitud FOREIGN KEY (id_solicitud)
@@ -45,15 +36,10 @@ CREATE TABLE detalle_solicitud (
 
 CREATE INDEX idx_detalle_solicitud ON detalle_solicitud (id_solicitud);
 
--- ---------- Compatibilidad de glóbulos rojos (RN-08 y RN-09) ----------
 CREATE TABLE compatibilidad (
     tipo_receptor     VARCHAR(3)  NOT NULL,
     tipo_donante      VARCHAR(3)  NOT NULL,
-    orden_preferencia SMALLINT    NOT NULL,   -- 1 = se usa primero
+    orden_preferencia SMALLINT    NOT NULL,
 
     CONSTRAINT pk_compatibilidad PRIMARY KEY (tipo_receptor, tipo_donante)
 );
-
--- Las 27 combinaciones NO se insertan aquí: las carga el servicio de
--- solicitudes cada vez que inicia (Tarea 2, sección 7). Ver
--- servicio-solicitudes/app/datos_iniciales.py

@@ -18,10 +18,9 @@ from app.schemas.donante import (
     EstadoDonante, TipoSanguineo,
 )
 
-# el personal de registro trabaja con los donantes; el administrador solo los consulta
+# las rutas de donantes son del personal de registro; el administrador entra a todo
 router = APIRouter(prefix="/donantes", tags=["donantes"],
                    dependencies=[requiere_roles("REGISTRO", "ADMIN")])
-SOLO_REGISTRO = requiere_roles("REGISTRO")
 IdDonante = Annotated[int, Path(gt=0, description="ID positivo del donante")]
 
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
@@ -44,9 +43,8 @@ async def buscar_donante(id: int):
     "",
     response_model=Donante,
     status_code=201,
-    summary="Registrar donante (Personal de registro)",
+    summary="Registrar donante (Personal de registro y administrador)",
     description="CU-01, RF-01 y RF-02.",
-    dependencies=[SOLO_REGISTRO],
 )
 async def registrar_donante(datos: DonanteCreate):
     # RN-03: edad al registrarse
@@ -106,9 +104,8 @@ async def obtener_donante(id: IdDonante):
 @router.put(
     "/{id}",
     response_model=Donante,
-    summary="Actualizar donante (Personal de registro)",
+    summary="Actualizar donante (Personal de registro y administrador)",
     description="CU-03, RF-02 y RF-04.",
-    dependencies=[SOLO_REGISTRO],
 )
 async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     # solo se cambian los campos que se enviaron
@@ -143,9 +140,8 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     "/{id}/donaciones",
     response_model=Donacion,
     status_code=201,
-    summary="Registrar donación (Personal de registro)",
+    summary="Registrar donación (Personal de registro y administrador)",
     description="CU-04, RF-05 y RF-08.",
-    dependencies=[SOLO_REGISTRO],
 )
 async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
     donante = await buscar_donante(id)
@@ -178,31 +174,58 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
                    f"Podrá volver a donar a partir del {fecha_texto(proxima_fecha_para_donar(ultima))}.",
         )
 
-    # si el inventario falla se hace rollback y la donacion no queda guardada
-    async with database.transaction():
-        nueva = await database.fetch_one(
-            donaciones.insert()
-            .values(id_donante=id, **datos.model_dump())
-            .returning(*donaciones.c)
+    # la donacion se guarda aunque el inventario este caido; queda pendiente
+    # (id_movimiento vacio) hasta que se pueda sumar la unidad
+    nueva = await database.fetch_one(
+        donaciones.insert()
+        .values(id_donante=id, **datos.model_dump())
+        .returning(*donaciones.c)
+    )
+    try:
+        return await sumar_al_inventario(donante["tipo_sanguineo"], nueva)
+    except inventario.InventarioNoDisponible:
+        return nueva
+
+
+# pide al inventario la unidad de esta donacion y guarda el id del movimiento.
+# el inventario usa el id de la donacion como referencia, asi que si se pide
+# dos veces devuelve el mismo movimiento y no suma otra unidad
+async def sumar_al_inventario(tipo_sanguineo: str, donacion):
+    id_movimiento = await inventario.registrar_entrada(tipo_sanguineo, donacion["id_donacion"])
+    return await database.fetch_one(
+        donaciones.update()
+        .where(donaciones.c.id_donacion == donacion["id_donacion"])
+        .values(id_movimiento=id_movimiento)
+        .returning(*donaciones.c)
+    )
+
+
+@router.post(
+    "/{id}/donaciones/{id_donacion}/reintentar",
+    response_model=Donacion,
+    summary="Sumar al inventario una donación pendiente (Personal de registro y administrador)",
+    description="CU-04, RF-08. Para donaciones que se guardaron cuando el inventario no respondía.",
+)
+async def reintentar_donacion(id: IdDonante, id_donacion: Annotated[int, Path(gt=0)]):
+    donante = await buscar_donante(id)
+    donacion = await database.fetch_one(
+        donaciones.select().where(
+            donaciones.c.id_donacion == id_donacion,
+            donaciones.c.id_donante == id,
         )
+    )
+    if donacion is None:
+        raise HTTPException(status_code=404, detail="Donación no encontrada")
+    if donacion["id_movimiento"] is not None:
+        raise HTTPException(status_code=400, detail="Esta donación ya se sumó al inventario.")
 
-        try:
-            id_movimiento = await inventario.registrar_entrada(
-                donante["tipo_sanguineo"], nueva["id_donacion"]
-            )
-        except inventario.InventarioNoDisponible:
-            raise HTTPException(
-                status_code=503,
-                detail="El servicio de inventario no responde. "
-                       "La donación no se registró; intente más tarde.",
-            )
-
-        # la donacion queda enlazada con su movimiento y se confirma
-        return await database.fetch_one(
-            donaciones.update()
-            .where(donaciones.c.id_donacion == nueva["id_donacion"])
-            .values(id_movimiento=id_movimiento)
-            .returning(*donaciones.c)
+    try:
+        return await sumar_al_inventario(donante["tipo_sanguineo"], donacion)
+    except inventario.InventarioNoDisponible:
+        raise HTTPException(
+            status_code=503,
+            detail="El servicio de inventario sigue sin responder. "
+                   "La donación sigue pendiente; intente más tarde.",
         )
 
 

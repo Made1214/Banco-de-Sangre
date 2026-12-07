@@ -6,14 +6,13 @@
   <div>
     <span class="cabecera-sobre">Avisos</span>
     <h1>Alertas de existencias</h1>
-    <p>El sistema las abre cuando un tipo de sangre queda por debajo de su mínimo y las cierra solo cuando las existencias se recuperan.</p>
+    <p>El sistema las abre cuando un tipo de sangre queda por debajo de su mínimo y las cierra solo cuando las existencias se recuperan. Primero salen las que falta atender.</p>
   </div>
   <form method="get" action="{{ url_for('alertas') }}" class="acciones">
-    <div class="pestanas" role="tablist" aria-label="Qué alertas ver">
-      <a href="{{ url_for('alertas', vista='abiertas', tipo_sanguineo=tipo) }}" class="{{ 'activo' if vista == 'abiertas' }}">Abiertas</a>
-      <a href="{{ url_for('alertas', vista='historial', tipo_sanguineo=tipo) }}" class="{{ 'activo' if vista == 'historial' }}">Historial</a>
-    </div>
-    <input type="hidden" name="vista" value="{{ vista }}">
+    <select name="estado" aria-label="Estado" onchange="this.form.submit()">
+      <option value="">Todos los estados</option>
+      {% for e in ESTADOS_ALERTA %}<option {{ 'selected' if estado == e }}>{{ e }}</option>{% endfor %}
+    </select>
     <select name="tipo_sanguineo" aria-label="Tipo sanguíneo" onchange="this.form.submit()">
       <option value="">Todos los tipos</option>
       {% for t in TIPOS %}<option {{ 'selected' if tipo == t }}>{{ t }}</option>{% endfor %}
@@ -36,34 +35,45 @@
     <div class="alerta-cabeza">
       {{ gota(a.tipo_sanguineo) }}
       <div class="alerta-texto">
-        <b>{% if a.estado == "Resuelta" %}Existencias repuestas{% elif a.cantidad_detectada == 0 %}Sin unidades{% else %}Bajo el mínimo{% endif %}</b>
-        <span>Alerta #{{ a.id_alerta }} · {{ a.fecha_generacion | fecha }}</span>
+        <b>{% if a.estado == "Resuelta" %}Alerta cerrada{% elif a.cantidad_detectada == 0 %}Sin unidades{% else %}Bajo el mínimo{% endif %}</b>
+        <span>Alerta #{{ a.id_alerta }} · abierta el {{ a.fecha_generacion | fecha }}</span>
       </div>
       {{ pildora(a.estado) }}
     </div>
+    {# la barra solo se muestra mientras la alerta sigue abierta; en una cerrada
+       los numeros son los del momento del cierre, no las existencias de hoy #}
+    {% if a.estado != "Resuelta" %}
     <div>
-      <div class="alerta-nivel"><b>{{ a.cantidad_detectada }} de {{ a.nivel_minimo }} unidades</b>{% if faltan > 0 %}<span>faltan {{ faltan }}</span>{% endif %}</div>
+      <div class="alerta-nivel"><b>Hay {{ a.cantidad_detectada }} {{ "unidad" if a.cantidad_detectada == 1 else "unidades" }}, el mínimo es {{ a.nivel_minimo }}</b>{% if faltan > 0 %}<span>faltan {{ faltan }}</span>{% endif %}</div>
       {{ barra(a.cantidad_detectada, a.nivel_minimo) }}
     </div>
+    {% endif %}
     {% if a.estado == "Activa" %}
       <form method="post" action="{{ url_for('atender_alerta', id=a.id_alerta) }}" class="formulario">
         {{ csrf() }}
-        <input type="hidden" name="vista" value="{{ vista }}">
         <input type="hidden" name="tipo_sanguineo" value="{{ tipo }}">
+        <input type="hidden" name="estado" value="{{ estado }}">
         <label>Observación <textarea name="observacion" rows="2" minlength="3" maxlength="200" placeholder="Ej.: se pidió reposición al proveedor" required></textarea></label>
         <div class="botones"><button class="boton" type="submit">{{ icono("check") }} Marcar como atendida</button></div>
       </form>
     {% elif a.estado == "Atendida" %}
       <div class="recuadro aviso"><b>Observación:</b> {{ a.observacion }}<br><small>Sigue abierta hasta que las existencias alcancen el mínimo.</small></div>
     {% else %}
-      <div class="recuadro ok">Cerrada el {{ a.fecha_cierre | fecha }}{% if a.observacion %} · {{ a.observacion }}{% endif %}</div>
+      <div class="recuadro ok">
+        Se cerró el {{ a.fecha_cierre | fecha }}. En ese momento había {{ a.cantidad_detectada }} {{ "unidad" if a.cantidad_detectada == 1 else "unidades" }} y el mínimo era {{ a.nivel_minimo }}.
+        {% if a.observacion %}<br><small>Observación: {{ a.observacion }}</small>{% endif %}
+      </div>
     {% endif %}
   </article>
   {% endfor %}
 </div>
 {% else %}
 <section class="tarjeta">
-  {{ vacio("No hay alertas abiertas" if vista == "abiertas" else "No hay alertas registradas", "Ningún tipo de sangre está por debajo de su mínimo.", "check") }}
+  {% if estado or tipo %}
+    {{ vacio("No hay alertas con esos filtros", "Prueba con otro estado o tipo de sangre.", "check") }}
+  {% else %}
+    {{ vacio("No hay alertas registradas", "Ningún tipo de sangre está por debajo de su mínimo.", "check") }}
+  {% endif %}
 </section>
 {% endif %}
 {% endblock %}

@@ -15,6 +15,10 @@ services:
       SOLICITUDES_DB_PASSWORD: ${SOLICITUDES_DB_PASSWORD:?falta en el archivo .env}
       ALERTAS_DB_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
       USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD:?falta en el archivo .env}
+    # para ver las bases con DBeaver; 127.0.0.1 hace que solo se pueda entrar
+    # desde esta misma computadora
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
     volumes:
       - datos_postgres:/var/lib/postgresql/data
       # scripts que crean las bases y las tablas, solo la primera vez

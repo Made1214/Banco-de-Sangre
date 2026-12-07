@@ -15,10 +15,9 @@ from app.reglas import asignar_unidades
 from app.security.jwt import requiere_roles
 from app.schemas.solicitud import EstadoSolicitud, Prioridad, Solicitud, SolicitudCreate
 
-# el personal solicitante trabaja con las solicitudes; el administrador solo las consulta
+# las rutas de solicitudes son del personal solicitante; el administrador entra a todo
 router = APIRouter(prefix="/solicitudes", tags=["solicitudes"],
                    dependencies=[requiere_roles("SOLICITANTE", "ADMIN")])
-SOLO_SOLICITANTE = requiere_roles("SOLICITANTE")
 IdSolicitud = Annotated[int, Path(gt=0, description="ID positivo de la solicitud")]
 
 # si el inventario responde 409 se evalua una vez mas (CU-08, 6a)
@@ -121,9 +120,8 @@ async def evaluar_solicitud(solicitud) -> None:
     "",
     response_model=Solicitud,
     status_code=201,
-    summary="Registrar solicitud de sangre (Personal solicitante)",
+    summary="Registrar solicitud de sangre (Personal solicitante y administrador)",
     description="CU-08, RF-13 a RF-16.",
-    dependencies=[SOLO_SOLICITANTE],
 )
 async def registrar_solicitud(datos: SolicitudCreate):
     solicitud = await database.fetch_one(
@@ -231,9 +229,8 @@ async def evaluar_pendiente(id: int) -> None:
 @router.post(
     "/{id}/reevaluar",
     response_model=Solicitud,
-    summary="Reevaluar solicitud pendiente (Personal solicitante)",
+    summary="Reevaluar solicitud pendiente (Personal solicitante y administrador)",
     description="CU-09, RF-18.",
-    dependencies=[SOLO_SOLICITANTE],
 )
 async def reevaluar_solicitud(id: IdSolicitud):
     await evaluar_pendiente(id)
@@ -243,9 +240,8 @@ async def reevaluar_solicitud(id: IdSolicitud):
 @router.patch(
     "/{id}/cancelar",
     response_model=Solicitud,
-    summary="Cancelar solicitud pendiente (Personal solicitante)",
+    summary="Cancelar solicitud pendiente (Personal solicitante y administrador)",
     description="CU-09, RF-18.",
-    dependencies=[SOLO_SOLICITANTE],
 )
 async def cancelar_solicitud(id: IdSolicitud):
     async with database.transaction():

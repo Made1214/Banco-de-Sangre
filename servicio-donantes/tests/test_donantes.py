@@ -140,16 +140,59 @@ def test_donante_inactivo_no_dona(cliente, donante):
     assert respuesta.status_code == 400
 
 
-def test_inventario_caido_deshace_donacion(cliente, donante, monkeypatch):
-    async def inventario_caido(tipo_sanguineo, id_donacion):
-        raise inventario.InventarioNoDisponible()
+async def inventario_caido(tipo_sanguineo, id_donacion):
+    raise inventario.InventarioNoDisponible()
 
+
+def test_inventario_caido_deja_donacion_pendiente(cliente, donante, monkeypatch):
     monkeypatch.setattr(inventario, "registrar_entrada", inventario_caido)
     id = donante["id_donante"]
 
     respuesta = cliente.post(f"/donantes/{id}/donaciones", json={"numero_constancia": "C-001"})
-    assert respuesta.status_code == 503
-    assert cliente.get(f"/donantes/{id}/donaciones").json() == []
+    assert respuesta.status_code == 201
+    assert respuesta.json()["id_movimiento"] is None
+    assert len(cliente.get(f"/donantes/{id}/donaciones").json()) == 1
+
+
+def test_donacion_pendiente_cuenta_para_90_dias(cliente, donante, monkeypatch):
+    monkeypatch.setattr(inventario, "registrar_entrada", inventario_caido)
+    url = f"/donantes/{donante['id_donante']}/donaciones"
+    cliente.post(url, json={"numero_constancia": "C-001"})
+
+    respuesta = cliente.post(url, json={"numero_constancia": "C-002"})
+    assert respuesta.status_code == 400
+
+
+def test_reintentar_donacion_pendiente(cliente, donante, monkeypatch):
+    id = donante["id_donante"]
+    monkeypatch.setattr(inventario, "registrar_entrada", inventario_caido)
+    pendiente = cliente.post(f"/donantes/{id}/donaciones", json={"numero_constancia": "C-001"}).json()
+    url = f"/donantes/{id}/donaciones/{pendiente['id_donacion']}/reintentar"
+
+    # el inventario sigue caido
+    assert cliente.post(url).status_code == 503
+
+    # el inventario vuelve; la respuesta falsa siempre devuelve el movimiento 999
+    pedidos = []
+
+    async def inventario_de_vuelta(tipo_sanguineo, id_donacion):
+        pedidos.append(id_donacion)
+        return 999
+
+    monkeypatch.setattr(inventario, "registrar_entrada", inventario_de_vuelta)
+    respuesta = cliente.post(url)
+    assert respuesta.status_code == 200
+    assert respuesta.json()["id_movimiento"] == 999
+    assert pedidos == [pendiente["id_donacion"]]
+
+    # una vez sumada ya no se vuelve a pedir
+    assert cliente.post(url).status_code == 400
+    assert len(pedidos) == 1
+
+
+def test_reintentar_donacion_de_otro_donante(cliente, donante):
+    respuesta = cliente.post(f"/donantes/{donante['id_donante']}/donaciones/123456/reintentar")
+    assert respuesta.status_code == 404
 
 
 def test_historial_ordenado(cliente, donante):

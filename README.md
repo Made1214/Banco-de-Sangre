@@ -17,8 +17,9 @@ Docker Compose.
 | usuarios    | Inicio de sesión y emisión del token JWT              | 8005           |
 | frontend    | Web en Flask (páginas HTML), llama a la API           | 5000           |
 
-Solo el gateway tiene un puerto abierto (80). Los servicios se llaman entre ellos por
-la red interna de Docker.
+Hacia afuera solo el gateway tiene un puerto abierto (80). Los servicios se llaman entre
+ellos por la red interna de Docker. Postgres además abre el 5434, pero solo para la misma
+computadora, para poder revisar las bases con DBeaver (ver más abajo).
 
 La autenticación sigue el `usuario-service` visto en clase: contraseñas con Argon2id y
 token JWT (HS256) en `POST /api/auth/login`, y `GET /api/auth/me` para saber de quién es
@@ -80,6 +81,19 @@ docker compose up --build -d
 
 Los scripts de `postgres/init/` solo corren cuando la base está vacía, así que si se
 cambia alguna tabla hay que usar `down -v`.
+
+## Ver las bases con DBeaver
+
+Nueva conexión de tipo PostgreSQL con estos datos:
+
+- Host `localhost`, puerto `5434` (o el `POSTGRES_PORT` del `.env`)
+- Base `postgres`, usuario `postgres` y la contraseña `POSTGRES_PASSWORD` del `.env`
+- En la pestaña PostgreSQL marcar "Show all databases" para ver las cinco bases
+
+También se puede entrar con el usuario de un servicio, por ejemplo `donantes_user` con
+`DONANTES_DB_PASSWORD` y la base `donantes_db`; ese usuario solo puede abrir su propia base.
+
+Sin DBeaver, desde la terminal: `docker compose exec postgres psql -U postgres -d donantes_db`
 
 ## Pruebas
 

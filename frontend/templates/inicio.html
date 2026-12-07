@@ -10,10 +10,10 @@
   </div>
   <div class="acciones">
     {% if puede(user, "editar_donantes") %}
-      <a href="{{ url_for('donantes', nuevo=1) }}" class="boton">{{ icono("mas") }} Registrar donante</a>
+      <a href="{{ url_for('donantes', nuevo=1) }}" class="boton {{ 'secundario' if puede(user, 'alertas') }}">{{ icono("mas") }} Registrar donante</a>
     {% endif %}
     {% if puede(user, "editar_solicitudes") %}
-      <a href="{{ url_for('solicitudes', nueva=1) }}" class="boton">{{ icono("mas") }} Nueva solicitud</a>
+      <a href="{{ url_for('solicitudes', nueva=1) }}" class="boton {{ 'secundario' if puede(user, 'alertas') }}">{{ icono("mas") }} Nueva solicitud</a>
     {% endif %}
     {% if puede(user, "alertas") %}
       <a href="{{ url_for('alertas') }}" class="boton">{{ icono("alertas") }} Revisar alertas</a>
@@ -31,7 +31,7 @@
         {% if donantes is not none %}
           <span class="indicador-valor">{{ donantes | selectattr("estado", "equalto", "Activo") | list | length }}</span>
           <span class="indicador-sub">de {{ donantes | length }} registrados</span>
-        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">No disponible por ahora</span>{% endif %}
+        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">El servicio de donantes no responde</span>{% endif %}
       </div>
     </a>
   {% endif %}
@@ -48,7 +48,7 @@
           <span class="indicador-sub">
             {% if ns.bajos %}{{ ns.bajos }} de {{ existencias | length }} tipos por debajo del mínimo{% else %}Todos los tipos están bien{% endif %}
           </span>
-        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">No disponible por ahora</span>{% endif %}
+        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">El servicio de inventario no responde</span>{% endif %}
       </div>
     </a>
   {% endif %}
@@ -62,7 +62,7 @@
           {% set activas = alertas | selectattr("estado", "equalto", "Activa") | list %}
           <span class="indicador-valor {{ 'critico' if activas }}">{{ activas | length }}</span>
           <span class="indicador-sub">{{ (alertas | length) - (activas | length) }} en espera de reposición</span>
-        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">No disponible por ahora</span>{% endif %}
+        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">El servicio de alertas no responde</span>{% endif %}
       </div>
     </a>
   {% endif %}
@@ -79,7 +79,7 @@
             {{ solicitudes_hoy | selectattr("estado", "equalto", "Rechazada") | list | length }} rechazadas ·
             {{ solicitudes_hoy | selectattr("estado", "equalto", "Pendiente") | list | length }} pendientes
           </span>
-        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">No disponible por ahora</span>{% endif %}
+        {% else %}<span class="indicador-valor">—</span><span class="indicador-sub">El servicio de solicitudes no responde</span>{% endif %}
       </div>
     </a>
   {% endif %}

@@ -47,15 +47,15 @@ NOMBRE_ROL = {
 }
 
 # que roles entran a cada seccion y quien hace cada accion (los mismos permisos que
-# revisa la API). El administrador consulta todo, pero cada accion la hace el actor
-# del caso de uso: registro con los donantes, el solicitante con las solicitudes
+# revisa la API). El administrador entra a todo y puede hacer cualquier accion;
+# los demas solo lo de su trabajo
 PERMISOS = {
     "donantes": ["REGISTRO", "ADMIN"],
     "inventario": ["REGISTRO", "ADMIN"],
     "solicitudes": ["SOLICITANTE", "ADMIN"],
-    "editar_donantes": ["REGISTRO"],
-    "descartar": ["REGISTRO"],
-    "editar_solicitudes": ["SOLICITANTE"],
+    "editar_donantes": ["REGISTRO", "ADMIN"],
+    "descartar": ["REGISTRO", "ADMIN"],
+    "editar_solicitudes": ["SOLICITANTE", "ADMIN"],
     "nivel_minimo": ["ADMIN"],
     "alertas": ["ADMIN"],
     "estado": ["ADMIN"],
@@ -441,8 +441,21 @@ def registrar_donacion(user, token, id):
         "observaciones": request.form.get("observaciones", "").strip() or None,
     }
     donacion = enviar(f"/donantes/{id}/donaciones", "POST", token, json=datos)
-    if donacion:
+    if donacion and donacion["id_movimiento"]:
         flash(f"Donación {donacion['numero_constancia']} registrada. Se sumó 1 unidad al inventario.", "success")
+    elif donacion:
+        # el inventario no respondio: la donacion quedo guardada pero falta sumar la unidad
+        flash(f"Donación {donacion['numero_constancia']} registrada, pero el inventario no respondió. "
+              "Quedó pendiente; use «Sumar al inventario» en el historial más tarde.", "error")
+    return redirect(url_for("donante", id=id))
+
+
+@app.post("/app/donantes/<int:id>/donaciones/<int:id_donacion>/reintentar")
+@login_required
+@requiere_rol("editar_donantes")
+def reintentar_donacion(user, token, id, id_donacion):
+    enviar(f"/donantes/{id}/donaciones/{id_donacion}/reintentar", "POST", token,
+           exito="Se sumó la unidad al inventario.")
     return redirect(url_for("donante", id=id))
 
 
@@ -506,8 +519,16 @@ def cambiar_minimo(user, token):
     if tipo not in TIPOS:
         abort(400)
     nivel = request.form.get("nivel_minimo", type=int)
-    enviar(f"/inventario/{tipo.replace('+', '%2B')}/nivel-minimo", "PUT", token,
-           json={"nivel_minimo": nivel}, exito=f"Nivel mínimo de {tipo} actualizado a {nivel}.")
+    if enviar(f"/inventario/{tipo.replace('+', '%2B')}/nivel-minimo", "PUT", token,
+              json={"nivel_minimo": nivel}):
+        # el inventario guarda el aviso y lo reenvia solo, pero si alertas esta apagado
+        # las alertas no cambian hasta que vuelva
+        try:
+            call_api("/alertas/salud")
+            flash(f"Nivel mínimo de {tipo} actualizado a {nivel}.", "success")
+        except APIError:
+            flash(f"Nivel mínimo de {tipo} actualizado a {nivel}. El servicio de alertas no responde: "
+                  "las alertas se actualizarán cuando vuelva a funcionar.", "error")
     return redirect(url_for("inventario"))
 
 
@@ -523,7 +544,18 @@ def pagina_solicitudes(user, token, seleccionada=None, nueva=None, mostrar_nueva
     conteo = {estado: sum(1 for s in todas if s["estado"] == estado)
               for estado in ("Pendiente", "Aprobada", "Rechazada", "Cancelada")}
     return render_template("solicitudes.html", user=user, rows=rows, filtros=filtros, conteo=conteo,
-                           seleccionada=seleccionada, nueva=nueva or {}, mostrar_nueva=mostrar_nueva)
+                           seleccionada=seleccionada, nueva=nueva or {}, mostrar_nueva=mostrar_nueva,
+                           pacientes=pacientes_anteriores(todas))
+
+
+def pacientes_anteriores(solicitudes):
+    """Pacientes que ya tuvieron una solicitud, para elegirlos en el formulario.
+    No hay tabla de pacientes: se toman de las solicitudes y, si un nombre se repite,
+    queda la solicitud mas reciente (su tipo de sangre y su solicitante)."""
+    pacientes = {}
+    for s in sorted(solicitudes, key=lambda s: s["fecha_solicitud"]):
+        pacientes[s["nombre_receptor"].strip().lower()] = s
+    return sorted(pacientes.values(), key=lambda s: s["nombre_receptor"].lower())
 
 
 @app.route("/app/solicitudes", methods=["GET", "POST"])
@@ -577,16 +609,25 @@ def cancelar_solicitud(user, token, id):
 
 
 # alertas: CU-10 y CU-11
+ESTADOS_ALERTA = ["Activa", "Atendida", "Resuelta"]
+
+
 @app.get("/app/alertas")
 @login_required
 @requiere_rol("alertas")
 def alertas(user, token):
-    vista = "historial" if request.args.get("vista") == "historial" else "abiertas"
     tipo = request.args.get("tipo_sanguineo", "")
-    rows = buscar("/alertas", token, solo_abiertas=str(vista == "abiertas").lower(), tipo_sanguineo=tipo)
+    estado = request.args.get("estado", "")
+    if estado not in ESTADOS_ALERTA:
+        estado = ""
+    rows = buscar("/alertas", token, solo_abiertas="false", tipo_sanguineo=tipo)
+    if estado:
+        rows = [a for a in rows if a["estado"] == estado]
+    # primero lo que falta atender; dentro de cada estado siguen de la mas nueva a la mas vieja
     orden = {"Activa": 0, "Atendida": 1, "Resuelta": 2}
     rows.sort(key=lambda a: orden.get(a["estado"], 3))
-    return render_template("alertas.html", user=user, rows=rows, vista=vista, tipo=tipo)
+    return render_template("alertas.html", user=user, rows=rows, tipo=tipo,
+                           estado=estado, ESTADOS_ALERTA=ESTADOS_ALERTA)
 
 
 @app.post("/app/alertas/<int:id>/atender")
@@ -596,9 +637,9 @@ def atender_alerta(user, token, id):
     enviar(f"/alertas/{id}/atender", "PATCH", token,
            json={"observacion": request.form.get("observacion", "").strip()},
            exito=f"Alerta {id} marcada como atendida.")
-    # se vuelve a la misma vista y al mismo filtro que tenia abiertos
-    return redirect(url_for("alertas", vista=request.form.get("vista") or None,
-                            tipo_sanguineo=request.form.get("tipo_sanguineo") or None))
+    # se vuelve con los mismos filtros que tenia puestos
+    return redirect(url_for("alertas", tipo_sanguineo=request.form.get("tipo_sanguineo") or None,
+                            estado=request.form.get("estado") or None))
 
 
 # estado de los servicios y enlaces a Swagger

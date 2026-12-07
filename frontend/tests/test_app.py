@@ -20,6 +20,9 @@ DONANTE = {
     "fecha_registro": "2026-12-05T10:00:00-05:00", "fecha_actualizacion": "2026-12-05T10:00:00-05:00",
 }
 
+DONACION_PENDIENTE = {"id_donacion": 3, "id_donante": 1, "fecha_donacion": "2026-12-05",
+                      "numero_constancia": "C-9", "observaciones": None, "id_movimiento": None}
+
 
 class FrontendTests(unittest.TestCase):
     def setUp(self):
@@ -28,6 +31,11 @@ class FrontendTests(unittest.TestCase):
         self.client = portal.app.test_client()
         self.calls = []
         self.roles = ["REGISTRO"]
+        self.alertas = []
+        self.donaciones = []
+        self.solicitudes = []
+        self.alertas_apagado = False
+        self.donantes_apagado = False
         self.patcher = patch.object(portal, "call_api", side_effect=self.api)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -45,14 +53,21 @@ class FrontendTests(unittest.TestCase):
             if kwargs["json"]["cedula"] == "mala":
                 raise portal.APIError("Datos inválidos: cedula - Formato inválido.", 422)
             return {**DONANTE, "id_donante": 7}
+        if path == "/donantes" and self.donantes_apagado:
+            raise portal.APIError("La API devolvió una respuesta inválida.", 502)
         if path == "/donantes":
             return [DONANTE]
         if path == "/donantes/1" and method == "PUT":
             return DONANTE
         if path == "/donantes/1":
             return DONANTE
+        if path == "/donantes/1/donaciones" and method == "POST":
+            # el inventario no respondio: la donacion queda sin movimiento
+            return {**DONACION_PENDIENTE, **kwargs["json"]}
         if path == "/donantes/1/donaciones":
-            return []
+            return self.donaciones
+        if path == "/donantes/1/donaciones/3/reintentar":
+            return {**DONACION_PENDIENTE, "id_movimiento": 40}
         if path == "/donantes/999":
             raise portal.APIError("Donante no encontrado", 404)
         if path == "/inventario/movimientos" and kwargs["params"].get("desde") == "2026-12-05":
@@ -61,11 +76,19 @@ class FrontendTests(unittest.TestCase):
             return []
         if path == "/alertas/5/atender":
             return {}
+        if path == "/alertas":
+            return self.alertas
         if path == "/inventario":
             return [{"tipo_sanguineo": t, "cantidad_disponible": 3, "nivel_minimo": 10,
                      "fecha_actualizacion": "2026-12-05T10:00:00-05:00"} for t in portal.TIPOS]
+        if path == "/solicitudes" and method == "GET":
+            return self.solicitudes
         if path in ("/alertas", "/solicitudes", "/inventario/movimientos"):
             return []
+        if path.endswith("/nivel-minimo") and method == "PUT":
+            return {"tipo_sanguineo": "B+", "nivel_minimo": kwargs["json"]["nivel_minimo"]}
+        if path == "/alertas/salud" and self.alertas_apagado:
+            raise portal.APIError("La API devolvió una respuesta inválida.", 502)
         if path.endswith("/salud"):
             return {"estado": "activo"}
         raise AssertionError(f"ruta no simulada: {method} {path}")
@@ -133,6 +156,20 @@ class FrontendTests(unittest.TestCase):
             "direccion": DONANTE["direccion"], "estado": "Activo", "tipo_sanguineo": "O+"})
         self.assertEqual(self.escrituras()[0][3]["json"], {"telefono": "6999-0000"})
 
+    def test_donacion_pendiente_y_reintento(self):
+        self.login()
+        respuesta = self.client.post("/app/donantes/1/donaciones", data={
+            "csrf": self.csrf(), "numero_constancia": "C-9"}, follow_redirects=True)
+        self.assertIn("Quedó pendiente", respuesta.get_data(as_text=True))
+
+        self.donaciones = [DONACION_PENDIENTE]
+        html = self.client.get("/app/donantes/1").get_data(as_text=True)
+        self.assertIn("Sumar al inventario", html)
+
+        respuesta = self.client.post("/app/donantes/1/donaciones/3/reintentar",
+                                     data={"csrf": self.csrf()}, follow_redirects=True)
+        self.assertIn("Se sumó la unidad al inventario", respuesta.get_data(as_text=True))
+
     def test_descargar_csv(self):
         self.login()
         respuesta = self.client.get("/app/donantes/descargar")
@@ -159,6 +196,13 @@ class FrontendTests(unittest.TestCase):
             self.assertEqual(respuesta.status_code, 503)
             self.assertIn("API apagada", respuesta.get_data(as_text=True))
 
+    def test_inicio_dice_que_servicio_no_responde(self):
+        self.login()
+        self.donantes_apagado = True
+        html = self.client.get("/app/inicio").get_data(as_text=True)
+        self.assertIn("El servicio de donantes no responde", html)
+        self.assertNotIn("El servicio de inventario no responde", html)
+
     def test_cada_rol_entra_a_sus_paginas(self):
         for roles, paginas in [(["REGISTRO"], ["/app/inicio", "/app/donantes", "/app/donantes/1", "/app/inventario", "/app/acerca"]),
                                (["ADMIN"], ["/app/inicio", "/app/donantes", "/app/inventario", "/app/solicitudes",
@@ -180,25 +224,53 @@ class FrontendTests(unittest.TestCase):
         self.assertIn("Alertas sin atender", html)
         self.assertIn("Solicitudes de hoy", html)
 
-    def test_administrador_consulta_pero_no_modifica(self):
+    def test_administrador_tambien_registra(self):
         self.roles = ["ADMIN"]
         self.login()
         html = self.client.get("/app/donantes/1").get_data(as_text=True)
-        self.assertNotIn("Nuevo donante", html)
-        self.assertNotIn("Registrar donación", html)
-        self.assertNotIn("Nueva solicitud", self.client.get("/app/solicitudes").get_data(as_text=True))
-        self.assertNotIn("Descartar unidades", self.client.get("/app/inventario").get_data(as_text=True))
-        for pagina in ("/app/donantes", "/app/donantes/1/donaciones", "/app/donantes/1/actualizar",
-                       "/app/solicitudes", "/app/solicitudes/1/cancelar", "/app/inventario/salida"):
-            with self.subTest(pagina=pagina):
-                self.assertEqual(self.client.post(pagina, data={"csrf": self.csrf()}).status_code, 403)
-        self.assertFalse(self.escrituras())
+        self.assertIn("Nuevo donante", html)
+        self.assertIn("Registrar donación", html)
+        self.assertIn("Nueva solicitud", self.client.get("/app/solicitudes").get_data(as_text=True))
+        self.assertIn("Descartar unidades", self.client.get("/app/inventario").get_data(as_text=True))
+        respuesta = self.client.post("/app/inventario/salida", data={
+            "csrf": self.csrf(), "tipo_sanguineo": "O+", "cantidad": "1", "motivo": "Descarte"})
+        self.assertNotEqual(respuesta.status_code, 403)
+        self.assertIn("/inventario/salidas", [c[0] for c in self.escrituras()])
+
+    def test_nueva_solicitud_sugiere_pacientes_anteriores(self):
+        base = {"cantidad_unidades": 1, "prioridad": "Normal", "estado": "Aprobada",
+                "motivo_rechazo": None, "fecha_resolucion": None}
+        self.solicitudes = [
+            {**base, "id_solicitud": 1, "nombre_receptor": "Luis Pérez", "tipo_sanguineo_receptor": "A+",
+             "solicitante": "Hospital Santo Tomás", "fecha_solicitud": "2026-12-01T10:00:00-05:00"},
+            {**base, "id_solicitud": 2, "nombre_receptor": "luis pérez ", "tipo_sanguineo_receptor": "A+",
+             "solicitante": "Hospital del Niño", "fecha_solicitud": "2026-12-03T10:00:00-05:00"},
+        ]
+        self.roles = ["SOLICITANTE"]
+        self.login()
+        html = self.client.get("/app/solicitudes?nueva=1").get_data(as_text=True)
+        self.assertIn('<datalist id="pacientes">', html)
+        # el nombre repetido sale una sola vez, con el solicitante de la solicitud mas reciente
+        self.assertEqual(html.count('data-tipo="A+"'), 1)
+        self.assertIn('data-solicitante="Hospital del Niño"', html)
 
     def test_registro_no_cambia_el_minimo(self):
         self.login()
         respuesta = self.client.post("/app/inventario/minimo", data={"csrf": self.csrf(), "tipo_sanguineo": "O+", "nivel_minimo": "5"})
         self.assertEqual(respuesta.status_code, 403)
         self.assertFalse(self.escrituras())
+
+    def test_minimo_avisa_si_alertas_esta_apagado(self):
+        self.roles = ["ADMIN"]
+        self.login()
+        datos = {"csrf": self.csrf(), "tipo_sanguineo": "B+", "nivel_minimo": "0"}
+        html = self.client.post("/app/inventario/minimo", data=datos, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("Nivel mínimo de B+ actualizado a 0.", html)
+        self.assertNotIn("alertas no responde", html)
+
+        self.alertas_apagado = True
+        html = self.client.post("/app/inventario/minimo", data=datos, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("El servicio de alertas no responde", html)
 
     def test_paginas_de_error_en_espanol(self):
         self.login()
@@ -228,9 +300,27 @@ class FrontendTests(unittest.TestCase):
         self.roles = ["ADMIN"]
         self.login()
         respuesta = self.client.post("/app/alertas/5/atender", data={
-            "csrf": self.csrf(), "observacion": "Se pidió reposición", "vista": "historial", "tipo_sanguineo": "A-"})
-        self.assertIn("vista=historial", respuesta.headers["Location"])
+            "csrf": self.csrf(), "observacion": "Se pidió reposición", "tipo_sanguineo": "A-",
+            "estado": "Activa"})
+        self.assertIn("estado=Activa", respuesta.headers["Location"])
         self.assertIn("tipo_sanguineo=A-", respuesta.headers["Location"])
+
+    def test_alertas_filtradas_por_estado(self):
+        def alerta(id_alerta, estado):
+            return {"id_alerta": id_alerta, "tipo_sanguineo": "O+", "estado": estado,
+                    "cantidad_detectada": 12, "nivel_minimo": 10, "mensaje": "", "observacion": None,
+                    "fecha_generacion": "2026-12-05T10:00:00-05:00",
+                    "fecha_cierre": "2026-12-06T10:00:00-05:00" if estado == "Resuelta" else None}
+        self.alertas = [alerta(1, "Resuelta"), alerta(2, "Activa"), alerta(3, "Atendida")]
+        self.roles = ["ADMIN"]
+        self.login()
+        todas = self.client.get("/app/alertas").get_data(as_text=True)
+        # salen todas y la activa va primero
+        self.assertLess(todas.index("Alerta #2"), todas.index("Alerta #3"))
+        self.assertLess(todas.index("Alerta #3"), todas.index("Alerta #1"))
+        resueltas = self.client.get("/app/alertas?estado=Resuelta").get_data(as_text=True)
+        self.assertIn("Alerta #1", resueltas)
+        self.assertNotIn("Alerta #2", resueltas)
 
     def test_login_permite_ver_la_contrasena(self):
         html = self.client.get("/app/").get_data(as_text=True)

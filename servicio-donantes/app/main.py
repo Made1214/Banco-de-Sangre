@@ -1,6 +1,7 @@
 # Servicio de donantes (puerto 8001, base donantes_db)
 # Registra, consulta y actualiza donantes y sus donaciones (RF-01 a RF-06).
 # Al registrar una donacion le pide al inventario que sume la unidad (clientes/inventario.py).
+# Si el inventario no responde la donacion se guarda igual y queda pendiente hasta reintentar.
 # Las reglas de edad y de los 90 dias estan en reglas.py.
 # El codigo esta separado por capas: routers/ tiene las rutas, schemas/ valida
 # los datos que entran y salen, y models/ describe las tablas de la base.

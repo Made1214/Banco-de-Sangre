@@ -1,7 +1,11 @@
+# Llamadas HTTP al inventario: consultar existencias, ver salidas ya hechas y registrar la salida.
+
 import logging
 
 import httpx
 from decouple import config
+
+from app.security.jwt import encabezado_de_servicio
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +24,8 @@ class ExistenciasInsuficientes(Exception):
 async def obtener_existencias() -> dict[str, int]:
     try:
         async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
-            respuesta = await cliente.get(f"{INVENTARIO_URL}/inventario")
+            respuesta = await cliente.get(f"{INVENTARIO_URL}/inventario",
+                                         headers=encabezado_de_servicio("solicitudes"))
             respuesta.raise_for_status()
             return {e["tipo_sanguineo"]: e["cantidad_disponible"] for e in respuesta.json()}
     except (httpx.HTTPError, KeyError, ValueError, TypeError) as error:
@@ -28,12 +33,14 @@ async def obtener_existencias() -> dict[str, int]:
         raise InventarioNoDisponible() from error
 
 
+# salidas que el inventario ya registro para esta solicitud
 async def salidas_registradas(id_solicitud: int) -> list[dict]:
     try:
         async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
             respuesta = await cliente.get(
                 f"{INVENTARIO_URL}/inventario/movimientos",
                 params={"motivo": "Solicitud", "referencia_origen": id_solicitud},
+                headers=encabezado_de_servicio("solicitudes"),
             )
             respuesta.raise_for_status()
             return [_movimiento(m) for m in respuesta.json() if m["tipo_movimiento"] == "Salida"]
@@ -55,11 +62,13 @@ async def registrar_salida(id_solicitud: int, asignacion: list[tuple[str, int]])
     }
     try:
         async with httpx.AsyncClient(timeout=TIEMPO_MAXIMO) as cliente:
-            respuesta = await cliente.post(f"{INVENTARIO_URL}/inventario/salidas", json=datos)
+            respuesta = await cliente.post(f"{INVENTARIO_URL}/inventario/salidas", json=datos,
+                                          headers=encabezado_de_servicio("solicitudes"))
     except httpx.HTTPError as error:
         logger.error("El inventario no respondió al registrar la salida: %s", error)
         raise InventarioNoDisponible() from error
 
+    # 409: las existencias cambiaron desde que se consultaron
     if respuesta.status_code == 409:
         raise ExistenciasInsuficientes(respuesta.json().get("detail", ""))
     if respuesta.status_code != 201:

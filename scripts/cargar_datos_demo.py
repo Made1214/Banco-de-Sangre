@@ -1,6 +1,9 @@
-# carga datos de prueba usando la api
+# carga datos de prueba usando la api, con la sesion del usuario registro
 # uso: python3 scripts/cargar_datos_demo.py [url] [unidades por tipo]
+# la contraseña se toma de CLAVE_REGISTRO o se pide por teclado
+import getpass
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -8,11 +11,13 @@ import urllib.request
 TIPOS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
 
+# se llena al iniciar sesion y se envia en cada peticion
+encabezados = {"Content-Type": "application/json"}
+
+
 def llamar(metodo: str, url: str, datos: dict | None = None) -> tuple[int, object]:
     cuerpo = json.dumps(datos).encode() if datos is not None else None
-    peticion = urllib.request.Request(
-        url, data=cuerpo, method=metodo, headers={"Content-Type": "application/json"}
-    )
+    peticion = urllib.request.Request(url, data=cuerpo, method=metodo, headers=encabezados)
     try:
         with urllib.request.urlopen(peticion, timeout=10) as respuesta:
             return respuesta.status, json.loads(respuesta.read())
@@ -23,6 +28,13 @@ def llamar(metodo: str, url: str, datos: dict | None = None) -> tuple[int, objec
 def main() -> None:
     base = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost"
     por_tipo = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+
+    clave = os.environ.get("CLAVE_REGISTRO") or getpass.getpass("Contraseña del usuario registro: ")
+    codigo, sesion = llamar("POST", f"{base}/api/auth/login", {"username": "registro", "password": clave})
+    if codigo != 200:
+        print(f"No se pudo iniciar sesión: {sesion.get('detail')}")
+        sys.exit(1)
+    encabezados["Authorization"] = f"Bearer {sesion['access_token']}"
 
     for i, tipo in enumerate(TIPOS):
         for n in range(1, por_tipo + 1):

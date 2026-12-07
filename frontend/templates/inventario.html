@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% from "macros.html" import icono, pildora, gota, chip_tipo, barra, vacio, csrf %}
+{% block title %}Inventario{% endblock %}
+{% block content %}
+{% set cambia_minimo = puede(user, "nivel_minimo") %}
+<header class="cabecera">
+  <div>
+    <span class="cabecera-sobre">Existencias</span>
+    <h1>Inventario</h1>
+    <p>Unidades disponibles de cada tipo de sangre y todo lo que entra y sale.</p>
+  </div>
+  <div class="acciones">
+    <a href="{{ url_for('inventario') }}" class="boton secundario">{{ icono("refrescar") }} Actualizar</a>
+  </div>
+</header>
+
+<section class="tarjeta sin-relleno">
+  <div class="tarjeta-cabecera">
+    <div>
+      <h2>Existencias</h2>
+      {% set total = existencias | sum(attribute="cantidad_disponible") %}
+      <p class="nota">{{ total }} {{ "unidad" if total == 1 else "unidades" }} en total{% if cambia_minimo %} · puede ajustar el mínimo de cada tipo{% endif %}</p>
+    </div>
+  </div>
+  <div class="tabla-caja">
+    <table>
+      <thead><tr><th>Tipo</th><th>Disponibles</th><th class="col-nivel">Nivel</th><th>Mínimo</th><th>Situación</th><th>Actualizado</th></tr></thead>
+      <tbody>
+        {% for e in existencias %}
+        {% set s = situacion(e.cantidad_disponible, e.nivel_minimo) %}
+        <tr>
+          <td>{{ gota(e.tipo_sanguineo, "chica") }}</td>
+          <td><b class="numero">{{ e.cantidad_disponible }}</b></td>
+          <td class="col-nivel">{{ barra(e.cantidad_disponible, e.nivel_minimo) }}</td>
+          <td>
+            {% if cambia_minimo %}
+              <form method="post" action="{{ url_for('cambiar_minimo') }}" class="en-linea">
+                {{ csrf() }}
+                <input type="hidden" name="tipo_sanguineo" value="{{ e.tipo_sanguineo }}">
+                <input name="nivel_minimo" type="number" min="0" value="{{ e.nivel_minimo }}" class="input-corto" aria-label="Nivel mínimo de {{ e.tipo_sanguineo }}">
+                <button class="boton secundario chico" type="submit">Guardar</button>
+              </form>
+            {% else %}{{ e.nivel_minimo }}{% endif %}
+          </td>
+          <td>{{ pildora({"normal": "Normal", "bajo": "Bajo el mínimo", "vacio": "Sin unidades"}[s], {"normal": "ok", "bajo": "aviso", "vacio": "critico"}[s]) }}</td>
+          <td class="debil">{{ e.fecha_actualizacion | fecha }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="dos-paneles">
+  <section class="tarjeta sin-relleno">
+    <div class="tarjeta-cabecera"><h2>Movimientos</h2><span class="nota">Últimos 50 movimientos</span></div>
+    <form method="get" action="{{ url_for('inventario') }}" class="filtros">
+      <label>Tipo
+        <select name="tipo_sanguineo"><option value="">Todos</option>{% for t in TIPOS %}<option {{ 'selected' if filtros.tipo_sanguineo == t }}>{{ t }}</option>{% endfor %}</select>
+      </label>
+      <label>Motivo
+        <select name="motivo"><option value="">Todos</option>{% for m, texto in [("Donacion", "Donación"), ("Solicitud", "Solicitud"), ("Descarte", "Descarte")] %}<option value="{{ m }}" {{ 'selected' if filtros.motivo == m }}>{{ texto }}</option>{% endfor %}</select>
+      </label>
+      <label>Desde <input name="desde" type="date" value="{{ filtros.desde }}"></label>
+      <label>Hasta <input name="hasta" type="date" value="{{ filtros.hasta }}"></label>
+      <button class="boton secundario" type="submit">Filtrar</button>
+    </form>
+    <div class="tabla-caja">
+      <table>
+        <thead><tr><th>Fecha</th><th>Tipo</th><th>Movimiento</th><th>Motivo</th><th>Cant.</th><th>Queda</th><th>Ref.</th></tr></thead>
+        <tbody>
+          {% for m in movimientos %}
+          <tr>
+            <td class="debil">{{ m.fecha_movimiento | fecha }}</td>
+            <td>{{ chip_tipo(m.tipo_sanguineo) }}</td>
+            <td><span class="signo {{ m.tipo_movimiento | lower }}">{{ icono("entrada" if m.tipo_movimiento == "Entrada" else "salida") }}</span> {{ m.tipo_movimiento }}</td>
+            <td>{{ "Donación" if m.motivo == "Donacion" else m.motivo }}</td>
+            <td class="numero">{{ "+" if m.tipo_movimiento == "Entrada" else "-" }}{{ m.cantidad }}</td>
+            <td class="numero">{{ m.cantidad_resultante }}</td>
+            <td class="debil mono">{{ m.referencia_origen or "—" }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7">{{ vacio("Sin movimientos", "No hay movimientos con esos filtros.", "inventario") }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="panel-lateral">
+    {% if puede(user, "descartar") %}
+    <section class="tarjeta">
+      <h3>{{ icono("salida", "titulo-icono rojo") }} Descartar unidades</h3>
+      <form method="post" action="{{ url_for('registrar_salida') }}" class="formulario">
+        {{ csrf() }}
+        <div class="campos dos">
+          <label>Tipo sanguíneo
+            <select name="tipo_sanguineo">{% for t in TIPOS %}<option>{{ t }}</option>{% endfor %}</select>
+          </label>
+          <label>Cantidad <input name="cantidad" type="number" min="1" value="1" required></label>
+        </div>
+        <p class="nota">Para unidades vencidas o dañadas. Si no hay suficientes no se descuenta nada.</p>
+        <div class="botones"><button class="boton" type="submit">Registrar descarte</button></div>
+      </form>
+    </section>
+    {% endif %}
+    <section class="tarjeta">
+      <h3>{{ icono("entrada", "titulo-icono verde") }} Cómo cambian las existencias</h3>
+      <ul class="pasos">
+        <li><b>Donación</b><span>Cada donación registrada en Donantes suma 1 unidad del tipo del donante.</span></li>
+        <li><b>Solicitud</b><span>Cada solicitud aprobada descuenta sola las unidades que se le asignaron.</span></li>
+        <li><b>Descarte</b><span>El personal de registro saca las unidades vencidas o dañadas.</span></li>
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

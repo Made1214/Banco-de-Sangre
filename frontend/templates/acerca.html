@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "macros.html" import icono, pildora %}
+{% block title %}Acerca del sistema{% endblock %}
+{% block content %}
+<header class="cabecera">
+  <div>
+    <span class="cabecera-sobre">Ayuda</span>
+    <h1>Acerca del sistema</h1>
+    <p>Sistema de gestión del banco de sangre: donantes, inventario, solicitudes de hospitales y alertas de existencias bajas.</p>
+  </div>
+  {% if puede(user, "estado") %}
+  <div class="acciones">
+    <a href="{{ url_for('acerca') }}" class="boton secundario">{{ icono("refrescar") }} Volver a revisar</a>
+  </div>
+  {% endif %}
+</header>
+
+<div class="dos-paneles ancho-igual">
+  <section class="tarjeta">
+    <h2>Equipo</h2>
+    <ul class="integrantes">
+      <li><span class="avatar chico">FB</span> Fernando Barrios</li>
+      <li><span class="avatar chico">MA</span> Madelaine Arosemena</li>
+    </ul>
+    <p class="nota">Universidad Tecnológica de Panamá · Facultad de Ingeniería de Sistemas Computacionales.</p>
+  </section>
+  <section class="tarjeta">
+    <h2>Qué puede hacer cada usuario</h2>
+    <ul class="pasos">
+      <li><b>Personal de registro</b><span>Registra donantes y donaciones, consulta el inventario y descarta unidades vencidas o dañadas.</span></li>
+      <li><b>Personal solicitante</b><span>Pide unidades de sangre para los pacientes.</span></li>
+      <li><b>Administrador</b><span>Consulta todas las secciones, ajusta los mínimos y atiende las alertas.</span></li>
+    </ul>
+  </section>
+</div>
+
+{# el estado de los servicios es informacion tecnica: solo la ve el administrador #}
+{% if puede(user, "estado") %}
+<section class="tarjeta">
+  <div class="tarjeta-cabecera">
+    <div>
+      <h2>Estado de los servicios</h2>
+      <p class="nota">Cada parte del sistema funciona por separado; si una se detiene, las demás siguen trabajando.</p>
+    </div>
+    {% set activos = estado.values() | select | list | length %}
+    <span class="pildora {{ 'ok' if activos == estado | length else 'aviso' }}">{{ activos }} de {{ estado | length }} en línea</span>
+  </div>
+  <div class="servicios">
+    {% for nombre, titulo, texto in [("donantes", "Donantes", "Donantes y donaciones"), ("inventario", "Inventario", "Existencias y movimientos"), ("solicitudes", "Solicitudes", "Pedidos de los hospitales"), ("alertas", "Alertas", "Existencias bajas"), ("usuarios", "Usuarios", "Inicio de sesión")] %}
+    <div class="servicio {{ 'caido' if not estado[nombre] }}">
+      <div class="servicio-cabeza">
+        <span class="indicador-icono {{ 'verde' if estado[nombre] else 'ambar' }}">{{ icono("servidor") }}</span>
+        {{ pildora("En línea" if estado[nombre] else "Sin respuesta", "ok" if estado[nombre] else "aviso") }}
+      </div>
+      <h3>{{ titulo }}</h3>
+      <span class="nota">{{ texto }}</span>
+      <a href="/{{ nombre }}/docs" class="enlace">Documentación de la API {{ icono("flecha") }}</a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

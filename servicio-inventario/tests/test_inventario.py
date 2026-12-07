@@ -7,6 +7,7 @@ from app.avisos import anotar_aviso, reenviar_avisos_pendientes
 from app.clientes import alertas
 from app.database import database
 from app.main import app
+from tests.conftest import encabezado
 
 _donacion = count(1)
 
@@ -19,7 +20,7 @@ def entrada(cliente, tipo, referencia=None):
     return cliente.post("/inventario/entradas", json={
         "tipo_sanguineo": tipo, "cantidad": 1,
         "referencia_origen": referencia or next(_donacion),
-    })
+    }, headers=encabezado("SISTEMA"))  # las entradas las registra el servicio de donantes
 
 
 def avisos_pendientes(cliente):
@@ -52,7 +53,8 @@ def test_entrada_suma_y_avisa(cliente, avisos_enviados):
 
 
 def test_entrada_solo_una_unidad(cliente):
-    respuesta = cliente.post("/inventario/entradas", json={"tipo_sanguineo": "O+", "cantidad": 5})
+    respuesta = cliente.post("/inventario/entradas", json={"tipo_sanguineo": "O+", "cantidad": 5},
+                            headers=encabezado("SISTEMA"))
     assert respuesta.status_code == 422
     assert respuesta.json()["errores"][0]["campo"] == "cantidad"
     assert existencias_por_tipo(cliente)["O+"] == 0
@@ -72,7 +74,7 @@ def test_salida_varios_tipos(cliente):
         "referencia_origen": 7,
         "detalles": [{"tipo_sanguineo": "A+", "cantidad": 2},
                      {"tipo_sanguineo": "O-", "cantidad": 3}],
-    })
+    }, headers=encabezado("SISTEMA"))
     assert respuesta.status_code == 201
     assert [m["cantidad_resultante"] for m in respuesta.json()] == [3, 0]
     assert existencias_por_tipo(cliente)["A+"] == 3
@@ -117,14 +119,16 @@ def test_movimientos_filtrados(cliente):
 
 
 def test_cambiar_nivel_minimo(cliente, avisos_enviados):
-    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": 4})
+    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": 4},
+                            headers=encabezado("ADMIN"))
     assert respuesta.status_code == 200
     assert respuesta.json()["nivel_minimo"] == 4
     assert avisos_enviados == [("AB-", 0, 4)]
 
 
 def test_nivel_minimo_negativo(cliente):
-    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": -1})
+    respuesta = cliente.put("/inventario/AB-/nivel-minimo", json={"nivel_minimo": -1},
+                            headers=encabezado("ADMIN"))
     assert respuesta.status_code == 422
 
 
@@ -173,8 +177,8 @@ def test_salida_repetida_no_descuenta_dos_veces(cliente):
     cargar(cliente, "A+", 5)
     pedido = {"motivo": "Solicitud", "referencia_origen": 42,
               "detalles": [{"tipo_sanguineo": "A+", "cantidad": 2}]}
-    primera = cliente.post("/inventario/salidas", json=pedido)
-    repetida = cliente.post("/inventario/salidas", json=pedido)
+    primera = cliente.post("/inventario/salidas", json=pedido, headers=encabezado("SISTEMA"))
+    repetida = cliente.post("/inventario/salidas", json=pedido, headers=encabezado("SISTEMA"))
     assert primera.status_code == repetida.status_code == 201
     assert repetida.json() == primera.json()
     assert existencias_por_tipo(cliente)["A+"] == 3
@@ -193,7 +197,7 @@ def test_movimientos_por_operacion(cliente):
     cargar(cliente, "O-", 4)
     cliente.post("/inventario/salidas", json={
         "motivo": "Solicitud", "referencia_origen": 77,
-        "detalles": [{"tipo_sanguineo": "O-", "cantidad": 1}]})
+        "detalles": [{"tipo_sanguineo": "O-", "cantidad": 1}]}, headers=encabezado("SISTEMA"))
     datos = cliente.get("/inventario/movimientos",
                         params={"motivo": "Solicitud", "referencia_origen": 77}).json()
     assert [(m["tipo_movimiento"], m["cantidad"]) for m in datos] == [("Salida", 1)]

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "macros.html" import icono, pildora, gota, chip_tipo, vacio, csrf %}
+{% block title %}Solicitudes{% endblock %}
+{% block content %}
+{# el administrador consulta; registrar, reintentar y cancelar es del personal solicitante #}
+{% set edita = puede(user, "editar_solicitudes") %}
+<header class="cabecera">
+  <div>
+    <span class="cabecera-sobre">Hospitales</span>
+    <h1>Solicitudes de sangre</h1>
+    <p>Cada solicitud se revisa al momento: si hay sangre compatible se aprueba y las unidades se descuentan del inventario.</p>
+  </div>
+  {% if edita %}
+  <div class="acciones">
+    <a href="{{ url_for('solicitudes', nueva=1, **filtros) }}" class="boton">{{ icono("mas") }} Nueva solicitud</a>
+  </div>
+  {% endif %}
+</header>
+
+<section class="indicadores">
+  {% for estado, nombre_icono, color in [("Pendiente", "reloj", "ambar"), ("Aprobada", "check", "verde"), ("Rechazada", "cerrar", "rojo"), ("Cancelada", "cerrar", "gris")] %}
+  <a class="indicador clic {{ 'elegido' if filtros.estado == estado }}" href="{{ url_for('solicitudes', estado=('' if filtros.estado == estado else estado)) }}">
+    <span class="indicador-icono {{ color }}">{{ icono(nombre_icono) }}</span>
+    <div>
+      <span class="indicador-titulo">{{ estado }}s</span>
+      <span class="indicador-valor">{{ conteo[estado] }}</span>
+    </div>
+  </a>
+  {% endfor %}
+</section>
+
+<div class="dos-paneles">
+  <section class="tarjeta sin-relleno">
+    <form method="get" action="{{ url_for('solicitudes') }}" class="filtros">
+      <label>Estado
+        <select name="estado"><option value="">Todos</option>{% for e in ["Pendiente", "Aprobada", "Rechazada", "Cancelada"] %}<option {{ 'selected' if filtros.estado == e }}>{{ e }}</option>{% endfor %}</select>
+      </label>
+      <label>Prioridad
+        <select name="prioridad"><option value="">Todas</option>{% for p in ["Normal", "Urgente"] %}<option {{ 'selected' if filtros.prioridad == p }}>{{ p }}</option>{% endfor %}</select>
+      </label>
+      <label>Desde <input name="desde" type="date" value="{{ filtros.desde }}"></label>
+      <label>Hasta <input name="hasta" type="date" value="{{ filtros.hasta }}"></label>
+      <button class="boton secundario" type="submit">Buscar</button>
+    </form>
+    <div class="tabla-caja">
+      <table>
+        <thead><tr><th>Paciente</th><th>Tipo</th><th>Unid.</th><th>Prioridad</th><th>Estado</th></tr></thead>
+        <tbody>
+          {% for s in rows %}
+          <tr class="clic {{ 'elegida' if seleccionada and seleccionada.id_solicitud == s.id_solicitud }}">
+            <td>
+              <a class="persona" href="{{ url_for('solicitud', id=s.id_solicitud, **filtros) }}">
+                <span><b>{{ s.nombre_receptor }}</b><small>#{{ s.id_solicitud }} · {{ s.solicitante }} · {{ s.fecha_solicitud | fecha }}</small></span>
+              </a>
+            </td>
+            <td>{{ chip_tipo(s.tipo_sanguineo_receptor) }}</td>
+            <td class="numero">{{ s.cantidad_unidades }}</td>
+            <td>{{ pildora(s.prioridad) }}</td>
+            <td>{{ pildora(s.estado) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5">{{ vacio("No hay solicitudes", "No se encontraron solicitudes con esos filtros.", "solicitudes") }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="panel-lateral">
+    {% if mostrar_nueva %}
+    <section class="tarjeta">
+      <div class="tarjeta-cabecera">
+        <h2>Nueva solicitud</h2>
+        <a href="{{ url_for('solicitudes', **filtros) }}" class="boton-icono" aria-label="Cerrar">{{ icono("cerrar") }}</a>
+      </div>
+      <form method="post" action="{{ url_for('solicitudes') }}" class="formulario">
+        {{ csrf() }}
+        <div class="campos dos">
+          <label class="campo-ancho">Nombre del paciente <input name="nombre_receptor" value="{{ nueva.nombre_receptor }}" minlength="3" maxlength="120" required></label>
+          <label>Tipo de sangre
+            <select name="tipo_sanguineo_receptor">{% for t in TIPOS %}<option {{ 'selected' if nueva.tipo_sanguineo_receptor == t }}>{{ t }}</option>{% endfor %}</select>
+          </label>
+          <label>Unidades <input name="cantidad_unidades" type="number" min="1" max="100" value="{{ nueva.cantidad_unidades or 1 }}" required></label>
+          <label>Prioridad
+            <select name="prioridad">{% for p in ["Normal", "Urgente"] %}<option {{ 'selected' if nueva.prioridad == p }}>{{ p }}</option>{% endfor %}</select>
+          </label>
+          <label>Solicitante <input name="solicitante" value="{{ nueva.solicitante }}" minlength="3" maxlength="120" placeholder="Hospital o médico" required></label>
+        </div>
+        <p class="nota">Se asignan unidades compatibles con el paciente, primero las de su mismo tipo de sangre.</p>
+        <div class="botones">
+          <a href="{{ url_for('solicitudes', **filtros) }}" class="boton secundario">Cancelar</a>
+          <button class="boton" type="submit">Registrar solicitud</button>
+        </div>
+      </form>
+    </section>
+
+    {% elif seleccionada %}
+    {% set s = seleccionada %}
+    <section class="tarjeta ficha">
+      <div class="ficha-cabeza">
+        {{ gota(s.tipo_sanguineo_receptor, "grande") }}
+        <div class="ficha-texto">
+          <h2>{{ s.nombre_receptor }}</h2>
+          <span>Solicitud #{{ s.id_solicitud }} · {{ s.cantidad_unidades }} {{ "unidad" if s.cantidad_unidades == 1 else "unidades" }}</span>
+        </div>
+        {{ pildora(s.estado) }}
+      </div>
+      <dl class="datos">
+        <div><dt>Solicitante</dt><dd>{{ s.solicitante }}</dd></div>
+        <div><dt>Prioridad</dt><dd>{{ pildora(s.prioridad) }}</dd></div>
+        <div><dt>Registrada</dt><dd>{{ s.fecha_solicitud | fecha }}</dd></div>
+        <div><dt>Resuelta</dt><dd>{{ s.fecha_resolucion | fecha or "—" }}</dd></div>
+      </dl>
+
+      {% if s.estado == "Aprobada" %}
+        <div class="recuadro ok">
+          <b>Unidades asignadas</b>
+          <ul class="asignadas">
+            {% for d in s.detalles %}<li>{{ chip_tipo(d.tipo_sanguineo_asignado) }} <span>{{ d.cantidad_asignada }} {{ "unidad" if d.cantidad_asignada == 1 else "unidades" }}</span><small>movimiento #{{ d.id_movimiento or "—" }}</small></li>{% endfor %}
+          </ul>
+        </div>
+      {% elif s.estado == "Rechazada" %}
+        <div class="recuadro critico"><b>Motivo del rechazo:</b> {{ s.motivo_rechazo or "Sin unidades compatibles suficientes." }}</div>
+      {% elif s.estado == "Pendiente" %}
+        <div class="recuadro aviso">No se pudo revisar el inventario cuando llegó.{% if edita %} Puede intentarlo de nuevo o cancelarla.{% else %} El personal solicitante puede intentarlo de nuevo o cancelarla.{% endif %}</div>
+        {% if edita %}
+        <div class="botones">
+          <form method="post" action="{{ url_for('cancelar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton secundario" type="submit">Cancelar solicitud</button></form>
+          <form method="post" action="{{ url_for('reevaluar_solicitud', id=s.id_solicitud) }}">{{ csrf() }}<button class="boton" type="submit">{{ icono("refrescar") }} Intentar de nuevo</button></form>
+        </div>
+        {% endif %}
+      {% else %}
+        <div class="recuadro neutro">La solicitud fue cancelada.</div>
+      {% endif %}
+    </section>
+
+    {% else %}
+    <section class="tarjeta">
+      {{ vacio("Ninguna solicitud seleccionada", "Elija una solicitud para ver las unidades asignadas o por qué no se aprobó.", "solicitudes") }}
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% from "macros.html" import icono, iniciales %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Inicio{% endblock %} · Banco de Sangre</title>
+  <link rel="icon" href="{{ url_for('static', filename='gota.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% if user %}
+<div class="app">
+  <aside class="lateral">
+    <a class="marca" href="{{ url_for('inicio') }}">
+      <span class="marca-logo">{{ icono("gota") }}</span>
+      <span>
+        <span class="marca-nombre">Banco de Sangre</span>
+        <span class="marca-sub">Gestión de donaciones</span>
+      </span>
+    </a>
+
+    <nav class="menu" aria-label="Secciones">
+      <span class="menu-titulo">Menú</span>
+      {# solo se muestran las opciones del rol de la sesion #}
+      {% for endpoint, texto, nombre_icono in MENU if puede(user, endpoint) %}
+        {% set activo = request.path.startswith("/app/" ~ endpoint) %}
+        <a href="{{ url_for(endpoint) }}" class="{{ 'activo' if activo }}" {% if activo %}aria-current="page"{% endif %}>
+          {{ icono(nombre_icono) }} {{ texto }}
+        </a>
+      {% endfor %}
+      <span class="menu-titulo">Ayuda</span>
+      <a href="{{ url_for('acerca') }}" class="{{ 'activo' if request.endpoint == 'acerca' }}" {% if request.endpoint == 'acerca' %}aria-current="page"{% endif %}>{{ icono("acerca") }} Acerca del sistema</a>
+    </nav>
+
+    <div class="tarjeta-usuario">
+      <span class="avatar">{{ iniciales(NOMBRE_ROL.get(user.roles[0], user.username)) }}</span>
+      <span class="usuario-texto">
+        <b>{{ NOMBRE_ROL.get(user.roles[0], user.roles[0]) }}</b>
+        <span>{{ user.username }}</span>
+      </span>
+      <form action="{{ url_for('logout') }}" method="post">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <button class="boton-icono" title="Cerrar sesión" aria-label="Cerrar sesión">{{ icono("salir") }}</button>
+      </form>
+    </div>
+  </aside>
+
+  <main class="contenido">
+    {% include "_mensajes.html" %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% else %}
+  {% block publico %}
+  <main class="contenido solo">
+    {% include "_mensajes.html" %}
+    {% block content_publico %}{% endblock %}
+  </main>
+  {% endblock %}
+{% endif %}
+</body>
+</html>

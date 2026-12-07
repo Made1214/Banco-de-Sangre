@@ -56,7 +56,7 @@ def test_incompatible_no_se_usa(cliente, inv):
     inv.existencias["A+"] = 10
     datos = nueva_solicitud(cliente, "O-", 1).json()
     assert datos["estado"] == "Rechazada"
-    assert "hay 0 disponible(s)" in datos["motivo_rechazo"]
+    assert "hay 0 disponibles" in datos["motivo_rechazo"]
     assert inv.salidas == []
 
 
@@ -181,3 +181,9 @@ def test_solicitud_bloqueada_responde_409(cliente, inv, monkeypatch):
     for respuesta in (cliente.post(f"/solicitudes/{id}/reevaluar"), cliente.patch(f"/solicitudes/{id}/cancelar")):
         assert respuesta.status_code == 409
         assert "procesando" in respuesta.json()["detail"]
+
+
+def test_fechas_invertidas(cliente):
+    respuesta = cliente.get("/solicitudes", params={"desde": "2026-12-05", "hasta": "2026-12-01"})
+    assert respuesta.status_code == 400
+    assert "posterior" in respuesta.json()["detail"]

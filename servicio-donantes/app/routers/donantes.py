@@ -1,3 +1,6 @@
+# Rutas /donantes. Cada ruta revisa las reglas antes de guardar y si algo no se
+# cumple responde 400, 404 o 409 con el motivo en español.
+
 from datetime import date
 from typing import Annotated
 
@@ -9,13 +12,24 @@ from app.clientes import inventario
 from app.database import database
 from app.models.donante import donaciones, donantes
 from app.reglas import calcular_edad, edad_permitida, proxima_fecha_para_donar
+from app.security.jwt import requiere_roles
 from app.schemas.donante import (
     Donacion, DonacionCreate, Donante, DonanteCreate, DonanteUpdate,
     EstadoDonante, TipoSanguineo,
 )
 
-router = APIRouter(prefix="/donantes", tags=["donantes"])
+# el personal de registro trabaja con los donantes; el administrador solo los consulta
+router = APIRouter(prefix="/donantes", tags=["donantes"],
+                   dependencies=[requiere_roles("REGISTRO", "ADMIN")])
+SOLO_REGISTRO = requiere_roles("REGISTRO")
 IdDonante = Annotated[int, Path(gt=0, description="ID positivo del donante")]
+
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+
+# 2027-03-05 -> 5 mar 2027, para los mensajes que lee el personal
+def fecha_texto(dia: date) -> str:
+    return f"{dia.day} {MESES[dia.month - 1]} {dia.year}"
 
 
 async def buscar_donante(id: int):
@@ -30,10 +44,12 @@ async def buscar_donante(id: int):
     "",
     response_model=Donante,
     status_code=201,
-    summary="Registrar donante",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-01 · **Requerimiento:** RF-01, RF-02",
+    summary="Registrar donante (Personal de registro)",
+    description="CU-01, RF-01 y RF-02.",
+    dependencies=[SOLO_REGISTRO],
 )
 async def registrar_donante(datos: DonanteCreate):
+    # RN-03: edad al registrarse
     edad = calcular_edad(datos.fecha_nacimiento, date.today())
     if not edad_permitida(edad):
         raise HTTPException(
@@ -41,6 +57,7 @@ async def registrar_donante(datos: DonanteCreate):
             detail=f"El donante debe tener entre 18 y 65 años. Edad calculada: {edad} años.",
         )
 
+    # RN-02: la cedula es UNIQUE en la base, si se repite postgres da el error
     query = donantes.insert().values(**datos.model_dump()).returning(*donantes.c)
     try:
         return await database.fetch_one(query)
@@ -53,8 +70,8 @@ async def registrar_donante(datos: DonanteCreate):
 @router.get(
     "",
     response_model=list[Donante],
-    summary="Listar y buscar donantes",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-03",
+    summary="Listar y buscar donantes (Personal de registro y administrador)",
+    description="CU-02, RF-03.",
 )
 async def listar_donantes(
     cedula: str | None = Query(None, description="Cédula exacta, ej. 8-1004-668"),
@@ -63,6 +80,7 @@ async def listar_donantes(
     limit: int = Query(100, ge=1, le=1000, description="Máximo de registros por página"),
     offset: int = Query(0, ge=0, description="Registros que se omiten"),
 ):
+    # los filtros solo se agregan si vienen en la URL
     query = donantes.select()
     if cedula:
         query = query.where(donantes.c.cedula == cedula.strip().upper())
@@ -78,8 +96,8 @@ async def listar_donantes(
 @router.get(
     "/{id}",
     response_model=Donante,
-    summary="Consultar un donante",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-03",
+    summary="Consultar un donante (Personal de registro y administrador)",
+    description="CU-02, RF-03.",
 )
 async def obtener_donante(id: IdDonante):
     return await buscar_donante(id)
@@ -88,16 +106,19 @@ async def obtener_donante(id: IdDonante):
 @router.put(
     "/{id}",
     response_model=Donante,
-    summary="Actualizar donante",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-03 · **Requerimiento:** RF-02, RF-04",
+    summary="Actualizar donante (Personal de registro)",
+    description="CU-03, RF-02 y RF-04.",
+    dependencies=[SOLO_REGISTRO],
 )
 async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
+    # solo se cambian los campos que se enviaron
     cambios = datos.model_dump(exclude_unset=True, exclude_none=True)
     if not cambios:
         raise HTTPException(status_code=400, detail="No se envió ningún dato para actualizar.")
 
     donante = await buscar_donante(id)
 
+    # RN-06: el tipo solo se corrige si todavia no tiene donaciones
     if "tipo_sanguineo" in cambios and cambios["tipo_sanguineo"] != donante["tipo_sanguineo"]:
         total = await database.fetch_val(
             select(func.count()).select_from(donaciones).where(donaciones.c.id_donante == id)
@@ -106,7 +127,7 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
             raise HTTPException(
                 status_code=400,
                 detail=f"No se puede cambiar el tipo sanguíneo: el donante ya tiene "
-                       f"{total} donación(es) registrada(s).",
+                       + ("1 donación registrada." if total == 1 else f"{total} donaciones registradas."),
             )
 
     query = (
@@ -122,19 +143,22 @@ async def actualizar_donante(id: IdDonante, datos: DonanteUpdate):
     "/{id}/donaciones",
     response_model=Donacion,
     status_code=201,
-    summary="Registrar donación",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-04 · **Requerimiento:** RF-05, RF-08",
+    summary="Registrar donación (Personal de registro)",
+    description="CU-04, RF-05 y RF-08.",
+    dependencies=[SOLO_REGISTRO],
 )
 async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
     donante = await buscar_donante(id)
     fecha = datos.fecha_donacion
 
+    # RN-05
     if donante["estado"] != "Activo":
         raise HTTPException(status_code=400, detail="El donante está inactivo y no puede donar.")
 
     if fecha > date.today():
         raise HTTPException(status_code=400, detail="La fecha de la donación no puede ser futura.")
 
+    # RN-03: edad en la fecha de la donacion
     edad = calcular_edad(donante["fecha_nacimiento"], fecha)
     if not edad_permitida(edad):
         raise HTTPException(
@@ -143,14 +167,15 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
                    f"debe tener entre 18 y 65.",
         )
 
+    # RN-04: 90 dias desde la ultima donacion
     ultima = await database.fetch_val(
         select(func.max(donaciones.c.fecha_donacion)).where(donaciones.c.id_donante == id)
     )
     if ultima is not None and fecha < proxima_fecha_para_donar(ultima):
         raise HTTPException(
             status_code=400,
-            detail=f"Deben pasar al menos 90 días entre donaciones. Última donación: {ultima}. "
-                   f"Podrá volver a donar a partir del {proxima_fecha_para_donar(ultima)}.",
+            detail=f"Deben pasar al menos 90 días entre donaciones. Última donación: {fecha_texto(ultima)}. "
+                   f"Podrá volver a donar a partir del {fecha_texto(proxima_fecha_para_donar(ultima))}.",
         )
 
     # si el inventario falla se hace rollback y la donacion no queda guardada
@@ -172,6 +197,7 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
                        "La donación no se registró; intente más tarde.",
             )
 
+        # la donacion queda enlazada con su movimiento y se confirma
         return await database.fetch_one(
             donaciones.update()
             .where(donaciones.c.id_donacion == nueva["id_donacion"])
@@ -183,8 +209,8 @@ async def registrar_donacion(id: IdDonante, datos: DonacionCreate):
 @router.get(
     "/{id}/donaciones",
     response_model=list[Donacion],
-    summary="Historial de donaciones",
-    description="**Actor:** Personal de registro<br>**Caso de uso:** CU-02 · **Requerimiento:** RF-06",
+    summary="Historial de donaciones (Personal de registro y administrador)",
+    description="CU-02, RF-06.",
 )
 async def historial_donaciones(id: IdDonante):
     await buscar_donante(id)

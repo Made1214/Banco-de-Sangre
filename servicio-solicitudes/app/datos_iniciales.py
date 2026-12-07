@@ -1,3 +1,5 @@
+# Datos que el servicio carga al arrancar.
+
 import logging
 
 from sqlalchemy.dialects.postgresql import insert
@@ -7,6 +9,7 @@ from app.models.solicitud import compatibilidad
 
 logger = logging.getLogger(__name__)
 
+# tabla de compatibilidad de globulos rojos (RN-08); cada lista va en orden de preferencia (RN-09)
 TABLA_COMPATIBILIDAD = {
     "O-":  ["O-"],
     "O+":  ["O+", "O-"],
@@ -32,6 +35,7 @@ def filas_de_compatibilidad() -> list[dict]:
 
 
 async def cargar_compatibilidad() -> None:
+    # on_conflict_do_nothing para no duplicar filas cada vez que arranca el servicio
     query = insert(compatibilidad).values(filas_de_compatibilidad()).on_conflict_do_nothing()
     await database.execute(query)
     logger.info("Tabla de compatibilidad cargada (27 combinaciones)")

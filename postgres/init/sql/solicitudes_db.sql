@@ -1,3 +1,4 @@
+-- RF-13
 CREATE TABLE solicitud (
     id_solicitud            SERIAL        PRIMARY KEY,
     nombre_receptor         VARCHAR(120)  NOT NULL,
@@ -14,14 +15,17 @@ CREATE TABLE solicitud (
                                        ('A+','A-','B+','B-','AB+','AB-','O+','O-')),
     CONSTRAINT chk_solicitud_cantidad  CHECK (cantidad_unidades > 0),
     CONSTRAINT chk_solicitud_prioridad CHECK (prioridad IN ('Normal','Urgente')),
+    -- RN-12
     CONSTRAINT chk_solicitud_estado    CHECK (estado IN
                                        ('Pendiente','Aprobada','Rechazada','Cancelada')),
     CONSTRAINT chk_solicitud_receptor  CHECK (btrim(nombre_receptor) <> ''),
     CONSTRAINT chk_solicitud_solicitante CHECK (btrim(solicitante) <> '')
 );
 
+-- para listar las pendientes por prioridad y fecha (RN-13)
 CREATE INDEX idx_solicitud_estado_fecha ON solicitud (estado, prioridad, fecha_solicitud);
 
+-- unidades asignadas por tipo cuando se aprueba
 CREATE TABLE detalle_solicitud (
     id_detalle              SERIAL      PRIMARY KEY,
     id_solicitud            INT         NOT NULL,
@@ -36,6 +40,7 @@ CREATE TABLE detalle_solicitud (
 
 CREATE INDEX idx_detalle_solicitud ON detalle_solicitud (id_solicitud);
 
+-- se llena al iniciar el servicio (app/datos_iniciales.py)
 CREATE TABLE compatibilidad (
     tipo_receptor     VARCHAR(3)  NOT NULL,
     tipo_donante      VARCHAR(3)  NOT NULL,

@@ -12,9 +12,11 @@ CREATE TABLE alerta (
     CONSTRAINT chk_alerta_tipo   CHECK (tipo_sanguineo IN
                                  ('A+','A-','B+','B-','AB+','AB-','O+','O-')),
     CONSTRAINT chk_alerta_estado CHECK (estado IN ('Activa','Atendida','Resuelta')),
+    -- solo una alerta resuelta tiene fecha de cierre
     CONSTRAINT chk_alerta_cierre CHECK ((estado = 'Resuelta') = (fecha_cierre IS NOT NULL))
 );
 
+-- RN-16: una sola alerta abierta por tipo
 CREATE UNIQUE INDEX uq_alerta_abierta_por_tipo
     ON alerta (tipo_sanguineo)
     WHERE estado IN ('Activa', 'Atendida');

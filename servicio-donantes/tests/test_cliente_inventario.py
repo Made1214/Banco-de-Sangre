@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from app.clientes import inventario
+from app.security.jwt import decode_access_token
 
 
 def usar_inventario_simulado(monkeypatch, respuestas):
@@ -49,3 +50,20 @@ def test_error_de_datos_no_se_repite(monkeypatch):
     with pytest.raises(inventario.InventarioNoDisponible):
         asyncio.run(inventario.registrar_entrada("O+", 7))
     assert len(recibidas) == 1
+
+
+def test_la_llamada_lleva_token_de_sistema(monkeypatch):
+    encabezados = []
+
+    def manejar(request: httpx.Request):
+        encabezados.append(request.headers["Authorization"])
+        return httpx.Response(201, json={"id_movimiento": 1})
+
+    clase_original = httpx.AsyncClient
+    monkeypatch.setattr(inventario.httpx, "AsyncClient",
+                        lambda **kwargs: clase_original(transport=httpx.MockTransport(manejar), **kwargs))
+    asyncio.run(inventario.registrar_entrada("O+", 7))
+
+    claims = decode_access_token(encabezados[0].removeprefix("Bearer "))
+    assert claims.roles == ["SISTEMA"]
+    assert claims.sub == "servicio-donantes"

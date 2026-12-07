@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "macros.html" import icono %}
+{% block title %}{{ titulo or "Servicio no disponible" }}{% endblock %}
+{% block content_publico %}
+<section class="pagina-error">
+  <span class="error-icono">{{ icono("aviso") }}</span>
+  <h1>{{ titulo or "No pudimos cargar esta página" }}</h1>
+  <p>{{ message }}</p>
+  <div class="acciones">
+    <a href="javascript:history.back()" class="boton secundario">Volver</a>
+    <a href="{{ url_for('inicio') }}" class="boton">{{ icono("refrescar") }} Ir al inicio</a>
+  </div>
+</section>
+{% endblock %}

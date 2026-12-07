@@ -2,6 +2,7 @@ from sqlalchemy import Column, DateTime, Integer, String, Table
 
 from app.database import metadata
 
+# misma tabla que en postgres/init/sql/alertas_db.sql
 alertas = Table(
     "alerta",
     metadata,

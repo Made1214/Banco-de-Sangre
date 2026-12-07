@@ -2,16 +2,32 @@ import os
 
 os.environ["PRUEBAS"] = "1"  # tiene que ir antes de importar la app
 
+from datetime import datetime, timedelta, timezone
+
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 
 from app.clientes import inventario
 from app.database import database
 from app.main import app
+from app.security.jwt import get_jwt_settings
+
+
+# token de prueba con los mismos datos que pone el servicio de usuarios
+def encabezado(rol, minutos=5):
+    ajustes = get_jwt_settings()
+    ahora = datetime.now(timezone.utc)
+    datos = {"sub": "00000000-0000-0000-0000-000000000001", "username": "pruebas",
+             "roles": [rol], "iat": ahora, "exp": ahora + timedelta(minutes=minutos)}
+    token = jwt.encode(datos, ajustes.jwt_secret_key, algorithm=ajustes.jwt_algorithm)
+    return {"Authorization": f"Bearer {token}"}
 
 TIPOS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
 
+# reemplaza al servicio de inventario para probar sin levantarlo;
+# con caido, conflictos y respuesta_perdida se simulan las fallas
 class InventarioFalso:
 
     def __init__(self):
@@ -68,6 +84,7 @@ def cliente(inv):
     with TestClient(app) as c:
         c.portal.call(database.execute, "DELETE FROM detalle_solicitud")
         c.portal.call(database.execute, "DELETE FROM solicitud")
+        c.headers.update(encabezado("SOLICITANTE"))
         yield c
 
 

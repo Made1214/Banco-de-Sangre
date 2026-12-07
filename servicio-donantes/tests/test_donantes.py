@@ -15,6 +15,9 @@ def nuevo_donante(**cambios):
         "fecha_nacimiento": "1998-01-20",
         "sexo": "M",
         "tipo_sanguineo": "A-",
+        "telefono": "6555-1234",
+        "correo": "fernando@correo.com",
+        "direccion": "Calle 50, Ciudad de Panamá",
     }
     datos.update(cambios)
     return datos
@@ -35,6 +38,11 @@ def test_registrar_donante(donante):
     assert donante["cedula"] == "8-1004-668"
 
 
+def test_fechas_en_hora_de_panama(donante):
+    # TZ=America/Panama: las fechas y horas se devuelven con el desfase de Panamá (UTC-5)
+    assert donante["fecha_registro"].endswith("-05:00")
+
+
 def test_cedula_duplicada(cliente, donante):
     respuesta = cliente.post("/donantes", json=nuevo_donante(cedula="8-1004-668"))
     assert respuesta.status_code == 409
@@ -48,6 +56,17 @@ def test_datos_invalidos_indica_campos(cliente):
     assert respuesta.status_code == 422
     campos = {error["campo"] for error in respuesta.json()["errores"]}
     assert {"cedula", "tipo_sanguineo", "sexo"} <= campos
+
+
+def test_datos_de_contacto_obligatorios(cliente):
+    # RF-01 / RF-02: sin teléfono, correo ni dirección no se registra
+    datos = nuevo_donante()
+    del datos["telefono"], datos["correo"], datos["direccion"]
+    respuesta = cliente.post("/donantes", json=datos)
+    assert respuesta.status_code == 422
+    errores = respuesta.json()["errores"]
+    assert {e["campo"] for e in errores} == {"telefono", "correo", "direccion"}
+    assert all(e["mensaje"] == "Campo obligatorio." for e in errores)
 
 
 def test_menor_de_edad(cliente):

@@ -54,15 +54,6 @@ CREATE TABLE compatibilidad (
     CONSTRAINT pk_compatibilidad PRIMARY KEY (tipo_receptor, tipo_donante)
 );
 
--- Las 27 combinaciones válidas, en el orden de preferencia de la Tarea 2:
--- primero el mismo tipo del receptor y al final O-, por ser donante universal.
-INSERT INTO compatibilidad (tipo_receptor, tipo_donante, orden_preferencia) VALUES
-    ('O-',  'O-',  1),
-    ('O+',  'O+',  1), ('O+',  'O-',  2),
-    ('A-',  'A-',  1), ('A-',  'O-',  2),
-    ('A+',  'A+',  1), ('A+',  'A-',  2), ('A+',  'O+',  3), ('A+',  'O-',  4),
-    ('B-',  'B-',  1), ('B-',  'O-',  2),
-    ('B+',  'B+',  1), ('B+',  'B-',  2), ('B+',  'O+',  3), ('B+',  'O-',  4),
-    ('AB-', 'AB-', 1), ('AB-', 'A-',  2), ('AB-', 'B-',  3), ('AB-', 'O-',  4),
-    ('AB+', 'AB+', 1), ('AB+', 'AB-', 2), ('AB+', 'A+',  3), ('AB+', 'A-',  4),
-    ('AB+', 'B+',  5), ('AB+', 'B-',  6), ('AB+', 'O+',  7), ('AB+', 'O-',  8);
+-- Las 27 combinaciones NO se insertan aquí: las carga el servicio de
+-- solicitudes cada vez que inicia (Tarea 2, sección 7). Ver
+-- servicio-solicitudes/app/datos_iniciales.py

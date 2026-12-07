@@ -12,9 +12,9 @@ CREATE TABLE donante (
     fecha_nacimiento    DATE          NOT NULL,
     sexo                CHAR(1)       NOT NULL,
     tipo_sanguineo      VARCHAR(3)    NOT NULL,
-    telefono            VARCHAR(15),
-    correo              VARCHAR(100),
-    direccion           VARCHAR(150),
+    telefono            VARCHAR(15)   NOT NULL,                                          -- RF-01 / RF-02:
+    correo              VARCHAR(100)  NOT NULL,                                          -- datos de contacto
+    direccion           VARCHAR(150)  NOT NULL,                                          -- obligatorios
     estado              VARCHAR(10)   NOT NULL DEFAULT 'Activo',
     fecha_registro      TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_actualizacion TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,

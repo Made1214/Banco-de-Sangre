@@ -3,12 +3,18 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 # ---------- Tipos reutilizables ----------
 
 # RN-01: solo los 8 tipos sanguíneos
 TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+
+# Fecha y hora en la zona horaria del contenedor (TZ=America/Panama en docker-compose.yml).
+# PostgreSQL la guarda con zona horaria (TIMESTAMPTZ) y asyncpg la entrega en UTC;
+# aquí se convierte para que la respuesta muestre la hora de Panamá (-05:00).
+FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
+
 Sexo = Literal["M", "F"]
 EstadoDonante = Literal["Activo", "Inactivo"]
 
@@ -32,16 +38,20 @@ Observaciones = Annotated[str, StringConstraints(strip_whitespace=True, max_leng
 # ---------- Donante ----------
 
 class DonanteCreate(BaseModel):
-    """Datos para registrar un donante (RF-01)."""
+    """Datos para registrar un donante (RF-01).
+
+    Todos son obligatorios: el RF-02 pide comprobar que los datos estén
+    completos, incluidos los de contacto (teléfono, correo y dirección).
+    """
     cedula: Cedula
     nombre: Nombre
     apellido: Nombre
     fecha_nacimiento: date
     sexo: Sexo
     tipo_sanguineo: TipoSanguineo
-    telefono: Telefono | None = None
-    correo: Correo | None = None
-    direccion: Direccion | None = None
+    telefono: Telefono
+    correo: Correo
+    direccion: Direccion
 
 
 class DonanteUpdate(BaseModel):
@@ -63,12 +73,12 @@ class Donante(BaseModel):
     fecha_nacimiento: date
     sexo: str
     tipo_sanguineo: str
-    telefono: str | None
-    correo: str | None
-    direccion: str | None
+    telefono: str
+    correo: str
+    direccion: str
     estado: str
-    fecha_registro: datetime
-    fecha_actualizacion: datetime
+    fecha_registro: FechaHora
+    fecha_actualizacion: FechaHora
 
 
 # ---------- Donación ----------

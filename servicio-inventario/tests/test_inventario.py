@@ -12,9 +12,16 @@ def existencias_por_tipo(cliente):
     return {e["tipo_sanguineo"]: e["cantidad_disponible"] for e in cliente.get("/inventario").json()}
 
 
-def entrada(cliente, tipo, cantidad=1):
+def entrada(cliente, tipo):
+    """Registra la entrada de 1 unidad, como lo hace una donación (RN-07)."""
     return cliente.post("/inventario/entradas",
-                        json={"tipo_sanguineo": tipo, "cantidad": cantidad, "referencia_origen": 1})
+                        json={"tipo_sanguineo": tipo, "cantidad": 1, "referencia_origen": 1})
+
+
+def cargar(cliente, tipo, unidades):
+    """Deja varias unidades de un tipo: una entrada por cada unidad."""
+    for _ in range(unidades):
+        assert entrada(cliente, tipo).status_code == 201
 
 
 # ---------- Existencias (CU-05) ----------
@@ -39,6 +46,14 @@ def test_entrada_suma_y_avisa(cliente, avisos_enviados):
     assert avisos_enviados == [("O+", 1, 10)]                # CU-10
 
 
+def test_entrada_solo_una_unidad(cliente):
+    # RN-07: cada donación suma una unidad; el inventario no acepta más
+    respuesta = cliente.post("/inventario/entradas", json={"tipo_sanguineo": "O+", "cantidad": 5})
+    assert respuesta.status_code == 422
+    assert respuesta.json()["errores"][0]["campo"] == "cantidad"
+    assert existencias_por_tipo(cliente)["O+"] == 0
+
+
 def test_entrada_tipo_invalido(cliente):
     respuesta = entrada(cliente, "C+")
     assert respuesta.status_code == 422
@@ -48,8 +63,8 @@ def test_entrada_tipo_invalido(cliente):
 # ---------- Salidas (RF-09) ----------
 
 def test_salida_varios_tipos(cliente):
-    entrada(cliente, "A+", 5)
-    entrada(cliente, "O-", 3)
+    cargar(cliente, "A+", 5)
+    cargar(cliente, "O-", 3)
     respuesta = cliente.post("/inventario/salidas", json={
         "motivo": "Solicitud",
         "referencia_origen": 7,
@@ -62,8 +77,8 @@ def test_salida_varios_tipos(cliente):
 
 
 def test_salida_insuficiente_no_guarda_nada(cliente):
-    entrada(cliente, "A+", 5)
-    entrada(cliente, "O-", 1)
+    cargar(cliente, "A+", 5)
+    cargar(cliente, "O-", 1)
     respuesta = cliente.post("/inventario/salidas", json={
         "motivo": "Descarte",
         "detalles": [{"tipo_sanguineo": "A+", "cantidad": 2},     # este sí alcanza...

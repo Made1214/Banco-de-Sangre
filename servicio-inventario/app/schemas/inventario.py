@@ -1,12 +1,17 @@
 """Esquemas Pydantic del servicio de inventario."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 # RN-01: solo los 8 tipos sanguíneos
 TipoSanguineo = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+
+# Fecha y hora en la zona horaria del contenedor (TZ=America/Panama en docker-compose.yml).
+# PostgreSQL la guarda con zona horaria (TIMESTAMPTZ) y asyncpg la entrega en UTC;
+# aquí se convierte para que la respuesta muestre la hora de Panamá (-05:00).
+FechaHora = Annotated[datetime, AfterValidator(lambda fecha: fecha.astimezone())]
 
 
 # ---------- Existencias ----------
@@ -17,7 +22,7 @@ class Existencia(BaseModel):
     tipo_sanguineo: str
     cantidad_disponible: int
     nivel_minimo: int
-    fecha_actualizacion: datetime
+    fecha_actualizacion: FechaHora
 
 
 class NivelMinimoUpdate(BaseModel):
@@ -28,9 +33,13 @@ class NivelMinimoUpdate(BaseModel):
 # ---------- Entradas ----------
 
 class EntradaCreate(BaseModel):
-    """Entrada de unidades (RF-08). La usa el servicio de donantes."""
+    """Entrada de unidades (RF-08). La usa el servicio de donantes.
+
+    RN-07: cada donación suma UNA unidad. El inventario es el dueño de las
+    existencias, así que él mismo hace cumplir la regla: solo acepta cantidad 1.
+    """
     tipo_sanguineo: TipoSanguineo
-    cantidad: int = Field(default=1, ge=1)
+    cantidad: Literal[1] = 1
     motivo: Literal["Donacion"] = "Donacion"
     referencia_origen: int | None = Field(default=None, description="ID de la donación")
 
@@ -62,4 +71,4 @@ class Movimiento(BaseModel):
     cantidad: int
     cantidad_resultante: int
     referencia_origen: int | None
-    fecha_movimiento: datetime
+    fecha_movimiento: FechaHora

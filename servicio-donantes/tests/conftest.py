@@ -46,6 +46,7 @@ def donante(cliente):
         "tipo_sanguineo": "O+",
         "telefono": "6123-4567",
         "correo": "made@correo.com",
+        "direccion": "Vía España, Ciudad de Panamá",
     }
     respuesta = cliente.post("/donantes", json=datos)
     assert respuesta.status_code == 201

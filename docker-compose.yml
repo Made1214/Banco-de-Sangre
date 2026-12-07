@@ -1,6 +1,11 @@
 # ============================================================
 # Sistema de gestión de un banco de sangre - Docker Compose
-# Levanta todo con:   docker compose up --build
+# Antes de la primera vez:   cp .env.example .env   (y cambiar las contraseñas)
+# Levanta todo con:          docker compose up --build
+#
+# Las credenciales salen SOLO del archivo .env, que no se sube a Git (RNF-08).
+# ${NOMBRE:?mensaje}: si NOMBRE no está en el .env, Compose se detiene y
+# muestra el mensaje, en lugar de arrancar con contraseñas vacías o conocidas.
 # ============================================================
 
 services:
@@ -10,20 +15,25 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    # Zona horaria de Panamá para el servidor: CURRENT_DATE, now() y las
+    # comparaciones de fechas usan la hora local, no UTC. Con "-c" se aplica
+    # en cada arranque, aunque la base ya exista.
+    command: ["postgres", "-c", "timezone=America/Panama", "-c", "log_timezone=America/Panama"]
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: America/Panama
+      POSTGRES_USER: ${POSTGRES_USER:?falta en el archivo .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta en el archivo .env}
       # Contraseñas que usa el script de init para crear cada usuario
-      DONANTES_DB_PASSWORD: ${DONANTES_DB_PASSWORD}
-      INVENTARIO_DB_PASSWORD: ${INVENTARIO_DB_PASSWORD}
-      SOLICITUDES_DB_PASSWORD: ${SOLICITUDES_DB_PASSWORD}
-      ALERTAS_DB_PASSWORD: ${ALERTAS_DB_PASSWORD}
+      DONANTES_DB_PASSWORD: ${DONANTES_DB_PASSWORD:?falta en el archivo .env}
+      INVENTARIO_DB_PASSWORD: ${INVENTARIO_DB_PASSWORD:?falta en el archivo .env}
+      SOLICITUDES_DB_PASSWORD: ${SOLICITUDES_DB_PASSWORD:?falta en el archivo .env}
+      ALERTAS_DB_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
     volumes:
       - datos_postgres:/var/lib/postgresql/data           # los datos no se pierden
       - ./postgres/init:/docker-entrypoint-initdb.d:ro    # scripts de creación
     healthcheck:
       # La BD está "sana" cuando ya acepta conexiones por red
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:?falta en el archivo .env}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -33,11 +43,12 @@ services:
     build: ./servicio-donantes
     restart: unless-stopped
     environment:
+      TZ: America/Panama              # zona horaria: date.today() y logs en hora de Panamá
       DATABASE_HOST: postgres          # nombre del servicio = nombre de host
       DATABASE_PORT: 5432
       DATABASE_NAME: donantes_db
       DATABASE_USER: donantes_user
-      DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD}
+      DATABASE_PASSWORD: ${DONANTES_DB_PASSWORD:?falta en el archivo .env}
       INVENTARIO_URL: http://inventario:8002   # comunicación interna entre servicios
     depends_on:
       postgres:
@@ -47,11 +58,12 @@ services:
     build: ./servicio-inventario
     restart: unless-stopped
     environment:
+      TZ: America/Panama
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
       DATABASE_NAME: inventario_db
       DATABASE_USER: inventario_user
-      DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD}
+      DATABASE_PASSWORD: ${INVENTARIO_DB_PASSWORD:?falta en el archivo .env}
       ALERTAS_URL: http://alertas:8004         # a quién avisar cuando cambian existencias
       SEGUNDOS_ENTRE_REINTENTOS: 30            # reenvío de avisos pendientes
     depends_on:
@@ -62,11 +74,12 @@ services:
     build: ./servicio-solicitudes
     restart: unless-stopped
     environment:
+      TZ: America/Panama
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
       DATABASE_NAME: solicitudes_db
       DATABASE_USER: solicitudes_user
-      DATABASE_PASSWORD: ${SOLICITUDES_DB_PASSWORD}
+      DATABASE_PASSWORD: ${SOLICITUDES_DB_PASSWORD:?falta en el archivo .env}
       INVENTARIO_URL: http://inventario:8002   # consulta existencias y registra salidas
     depends_on:
       postgres:
@@ -76,11 +89,12 @@ services:
     build: ./servicio-alertas
     restart: unless-stopped
     environment:
+      TZ: America/Panama
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
       DATABASE_NAME: alertas_db
       DATABASE_USER: alertas_user
-      DATABASE_PASSWORD: ${ALERTAS_DB_PASSWORD}
+      DATABASE_PASSWORD: ${ALERTAS_DB_PASSWORD:?falta en el archivo .env}
     depends_on:
       postgres:
         condition: service_healthy

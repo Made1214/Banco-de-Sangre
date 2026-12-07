@@ -29,6 +29,19 @@ y `solicitante` (roles REGISTRO, ADMIN y SOLICITANTE); sus contraseñas son `CLA
 `CLAVE_ADMIN` y `CLAVE_SOLICITANTE` del archivo `.env`. Cuando un servicio llama a otro
 usa un token propio con el rol SISTEMA.
 
+## Cómo se atiende una solicitud de sangre
+
+| Estado    | Qué significa                                                                 | Quién lo pone            |
+|-----------|-------------------------------------------------------------------------------|--------------------------|
+| Pendiente | Recién registrada, o en espera: faltan unidades o el inventario no respondió (el motivo va en `observacion`) | Al registrarla           |
+| Aprobada  | Se asignaron unidades compatibles y se descontaron del inventario             | Registro o administrador |
+| Rechazada | El banco decidió no atenderla (`motivo_rechazo` es obligatorio)               | Registro o administrador |
+| Cancelada | El hospital la retiró porque ya no la necesita                                | Solicitante o administrador |
+
+Al aprobar, una solicitud Normal no puede usar la sangre que necesitan las Urgentes que
+siguen pendientes: esas unidades quedan apartadas y la Normal sigue en espera.
+Solo las pendientes se pueden aprobar, rechazar o cancelar.
+
 ## Requisitos
 
 Docker con el plugin de Compose (Linux, Windows o macOS).

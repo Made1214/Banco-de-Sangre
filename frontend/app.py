@@ -52,10 +52,12 @@ NOMBRE_ROL = {
 PERMISOS = {
     "donantes": ["REGISTRO", "ADMIN"],
     "inventario": ["REGISTRO", "ADMIN"],
-    "solicitudes": ["SOLICITANTE", "ADMIN"],
+    "solicitudes": ["SOLICITANTE", "REGISTRO", "ADMIN"],
     "editar_donantes": ["REGISTRO", "ADMIN"],
     "descartar": ["REGISTRO", "ADMIN"],
+    # el hospital registra y cancela; quien maneja el inventario aprueba o rechaza
     "editar_solicitudes": ["SOLICITANTE", "ADMIN"],
+    "resolver_solicitudes": ["REGISTRO", "ADMIN"],
     "nivel_minimo": ["ADMIN"],
     "alertas": ["ADMIN"],
     "estado": ["ADMIN"],
@@ -568,15 +570,9 @@ def solicitudes(user, token):
         nueva = {campo: request.form.get(campo, "").strip()
                  for campo in ("nombre_receptor", "tipo_sanguineo_receptor", "prioridad", "solicitante")}
         nueva["cantidad_unidades"] = request.form.get("cantidad_unidades", type=int) or 0
-        creada = enviar("/solicitudes", "POST", token, json=nueva)
+        creada = enviar("/solicitudes", "POST", token, json=nueva,
+                        exito="Solicitud registrada: queda pendiente hasta que el banco la apruebe.")
         if creada:
-            mensajes = {
-                "Aprobada": ("Solicitud aprobada: se asignaron las unidades.", "success"),
-                "Rechazada": (f"Solicitud rechazada: {(creada.get('motivo_rechazo') or 'sin unidades suficientes').rstrip('.')}.", "error"),
-                "Pendiente": ("No se pudo revisar el inventario; la solicitud quedó pendiente.", "error"),
-            }
-            texto, tipo = mensajes.get(creada["estado"], ("Solicitud registrada.", "success"))
-            flash(texto, tipo)
             return redirect(url_for("solicitud", id=creada["id_solicitud"]))
         return pagina_solicitudes(user, token, nueva=nueva, mostrar_nueva=True)
     return pagina_solicitudes(user, token, mostrar_nueva=puede(user, "editar_solicitudes")
@@ -590,13 +586,24 @@ def solicitud(user, token, id):
     return pagina_solicitudes(user, token, seleccionada=call_api(f"/solicitudes/{id}", token=token))
 
 
-@app.post("/app/solicitudes/<int:id>/reevaluar")
+@app.post("/app/solicitudes/<int:id>/aprobar")
 @login_required
-@requiere_rol("editar_solicitudes")
-def reevaluar_solicitud(user, token, id):
-    s = enviar(f"/solicitudes/{id}/reevaluar", "POST", token)
-    if s:
-        flash(f"Se revisó de nuevo: la solicitud quedó {s['estado'].lower()}.", "success" if s["estado"] == "Aprobada" else "error")
+@requiere_rol("resolver_solicitudes")
+def aprobar_solicitud(user, token, id):
+    s = enviar(f"/solicitudes/{id}/aprobar", "POST", token)
+    if s and s["estado"] == "Aprobada":
+        flash("Solicitud aprobada: las unidades se descontaron del inventario.", "success")
+    elif s:
+        flash(f"No se aprobó: {s.get('observacion') or 'sigue pendiente.'}", "error")
+    return redirect(url_for("solicitud", id=id))
+
+
+@app.post("/app/solicitudes/<int:id>/rechazar")
+@login_required
+@requiere_rol("resolver_solicitudes")
+def rechazar_solicitud(user, token, id):
+    enviar(f"/solicitudes/{id}/rechazar", "POST", token,
+           json={"motivo": request.form.get("motivo", "").strip()}, exito="Solicitud rechazada.")
     return redirect(url_for("solicitud", id=id))
 
 

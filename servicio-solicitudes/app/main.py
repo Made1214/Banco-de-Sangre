@@ -1,6 +1,6 @@
 # Servicio de solicitudes (puerto 8003, base solicitudes_db)
-# Registra las solicitudes de sangre y decide si se aprueban (RF-13 a RF-18).
-# Consulta las existencias al inventario, reparte las unidades con la tabla de
+# Registra las solicitudes de sangre; el personal del inventario las aprueba o rechaza
+# (RF-13 a RF-18). Al aprobar consulta las existencias al inventario, reparte las unidades con la tabla de
 # compatibilidad (reglas.py y datos_iniciales.py) y pide al inventario la salida.
 # El codigo esta separado por capas: routers/ tiene las rutas, schemas/ valida
 # los datos que entran y salen, y models/ describe las tablas de la base.
@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 
 from app.database import database
 from app.security.jwt import get_jwt_settings
-from app.datos_iniciales import cargar_compatibilidad
+from app.datos_iniciales import actualizar_tablas, cargar_compatibilidad
 from app.routers import solicitudes, salud
 
 # logs en consola y en logs/app.log
@@ -35,6 +35,7 @@ async def lifespan(app: FastAPI):
     get_jwt_settings()
     await database.connect()
     logger.info("Conectado a la base de datos")
+    await actualizar_tablas()
     # llena la tabla de compatibilidad si todavia esta vacia
     await cargar_compatibilidad()
     try:

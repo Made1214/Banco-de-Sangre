@@ -8,6 +8,8 @@ CREATE TABLE solicitud (
     solicitante             VARCHAR(120)  NOT NULL,
     estado                  VARCHAR(12)   NOT NULL DEFAULT 'Pendiente',
     motivo_rechazo          VARCHAR(200),
+    -- por que sigue Pendiente: faltan unidades o el inventario no respondio
+    observacion             VARCHAR(200),
     fecha_solicitud         TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_resolucion        TIMESTAMPTZ,
 

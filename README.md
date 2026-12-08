@@ -71,13 +71,27 @@ Luego abrir:
 
 ## Datos de prueba
 
-El inventario empieza en cero. Este script inicia sesión como `registro` y registra
-donantes y donaciones por la API (3 por tipo sanguíneo). Pide la contraseña o la toma
-de la variable `CLAVE_REGISTRO`:
+El inventario empieza en cero. Este script carga los datos de la demostración por la API:
+como `registro` registra 111 donantes con sus donaciones (todos los tipos quedan sobre el
+mínimo de 10) y como `solicitante` registra 6 solicitudes pendientes. Pide las contraseñas
+o las toma de `CLAVE_REGISTRO` y `CLAVE_SOLICITANTE`:
 
 ```bash
+docker compose down -v
+docker compose up --build -d
 python3 scripts/cargar_datos_demo.py
 ```
+
+Al crear la base el inventario está en cero y se abren las 8 alertas iniciales; con las
+donaciones se cierran solas. Para empezar la demostración sin ese historial:
+
+```bash
+docker compose exec postgres psql -U postgres -d alertas_db -c "DELETE FROM alerta WHERE estado = 'Resuelta';"
+```
+
+Las solicitudes quedan listas para mostrar en vivo: al aprobar la #1 (urgente, AB-) ese
+tipo baja de 13 a 9 y se abre una alerta; la #6 pide 25 unidades de O- y solo hay 22,
+así que al aprobarla queda en espera de existencias.
 
 ## Detener y volver a levantar
 
